@@ -29,13 +29,13 @@ async def main():
         # Parse mint data using layout
         mint_data = MINT_LAYOUT.parse(account_info.value.data)
 
-        # Create MintInfo object
+        # Create MintInfo object. The layout gives raw bytes plus an option flag for each authority
         mint_info = MintInfo(
-            mint_authority=mint_data.mint_authority,
+            mint_authority=Pubkey(mint_data.mint_authority) if mint_data.mint_authority_option else None,
             supply=mint_data.supply,
             decimals=mint_data.decimals,
             is_initialized=mint_data.is_initialized,
-            freeze_authority=mint_data.freeze_authority,
+            freeze_authority=Pubkey(mint_data.freeze_authority) if mint_data.freeze_authority_option else None,
         )
 
         print(f"Mint Address: {mint_address}")
@@ -75,8 +75,8 @@ This will output:
 ```
 Mint Address: 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
 Decimals: 6
-Supply: 1000000000
+Supply: 18287919071556314897
 Is Initialized: True
-Freeze Authority: None
-Mint Authority: AC5RDfQFmDS1deWZos921JfqscXdByf8BKHs5ACWjtW2
+Freeze Authority: CJtyoKSLrktozQzjERTiK3btQtiTK3nN4QrqGHLidyCT
+Mint Authority: GrNg1XM2ctzeE2mXxXCfhcTUbejM8Z4z4wNVTy2FjMEz
 ```
