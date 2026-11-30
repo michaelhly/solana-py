@@ -277,6 +277,29 @@ async def test_async_client_http_exception(unit_test_http_client_async):
         assert exc_info.value.error_msg == "<class 'httpx2.ReadTimeout'> raised in \"GetEpochInfo\" endpoint request"
 
 
+async def test_is_connected_returns_false_for_unhealthy_node(unit_test_http_client_async):
+    """An unhealthy node answers getHealth with an error, which is_connected reports as False."""
+    raw = '{"jsonrpc":"2.0","error":{"code":-32005,"message":"Node is unhealthy","data":{}},"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        assert await unit_test_http_client_async.is_connected() is False
+
+
+async def test_is_connected_returns_false_for_unreachable_node(unit_test_http_client_async):
+    """A node that can't be reached is not connected."""
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.side_effect = httpx2.ConnectError("placeholder")
+        assert await unit_test_http_client_async.is_connected() is False
+
+
+async def test_is_connected_returns_true_for_healthy_node(unit_test_http_client_async):
+    """A healthy node answers getHealth with ok."""
+    raw = '{"jsonrpc":"2.0","result":"ok","id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        assert await unit_test_http_client_async.is_connected() is True
+
+
 async def test_async_http_provider_retries_transport_error_once(
     unit_test_http_client_async,
 ):

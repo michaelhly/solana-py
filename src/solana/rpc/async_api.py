@@ -68,6 +68,7 @@ from solders.signature import Signature
 from solders.transaction import VersionedTransaction
 from solders.transaction_status import TransactionDetails
 
+from solana.exceptions import SolanaRpcException
 from solana.rpc.models import (
     DataSliceOpts as DataSliceOptsModel,
     MemcmpOpts as MemcmpOptsModel,
@@ -78,6 +79,7 @@ from solana.rpc.models import (
 from .commitment import Commitment
 from .core import (
     _COMMITMENT_TO_SOLDERS,
+    RPCException,
     TransactionExpiredBlockheightExceededError,
     UnconfirmedTxError,
     _ClientCore,
@@ -192,10 +194,15 @@ class AsyncClient(_ClientCore):
         True
 
         Returns:
-            True if the client is connected.
+            True if the node is healthy, False if it is unhealthy or can't be reached.
         """
         body = self._get_health_body()
-        response = await self._provider.make_request(body, GetHealthResp)
+        try:
+            response = await self._provider.make_request(body, GetHealthResp)
+        except (RPCException, SolanaRpcException) as err:
+            # An unhealthy node answers getHealth with an error instead of a result.
+            self._provider.logger.error("Health check failed with error: %s", err)
+            return False
         return response.value == "ok"
 
     async def get_balance(self, pubkey: Pubkey, commitment: Commitment | None = None) -> GetBalanceResp:
