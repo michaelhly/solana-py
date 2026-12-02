@@ -8,6 +8,7 @@ from time import time
 from typing import Any, overload
 
 from pydantic import TypeAdapter
+from solders.errors import SerdeJSONError
 from solders.message import MessageV0
 from solders.pubkey import Pubkey
 from solders.rpc.requests import GetRecentPrioritizationFees
@@ -256,15 +257,20 @@ class AsyncClient(_ClientCore):
                 },
             )
         """
-        if encoding == "jsonParsed":
-            raise ValueError("get_account_info can't parse jsonParsed data, use get_account_info_json_parsed")
         body = self._get_account_info_body(
             pubkey=pubkey,
             commitment=commitment,
             encoding=encoding,
             data_slice=data_slice,
         )
-        return await self._provider.make_request(body, GetAccountInfoResp)
+        try:
+            return await self._provider.make_request(body, GetAccountInfoResp)
+        except SerdeJSONError as exc:
+            if encoding != "jsonParsed":
+                raise
+            raise ValueError(
+                "get_account_info can't hold parsed account data, use get_account_info_json_parsed"
+            ) from exc
 
     async def get_account_info_json_parsed(
         self,
@@ -782,8 +788,6 @@ class AsyncClient(_ClientCore):
             >>> (await solana_client.get_program_accounts(pubkey, filters=filters)).value[0].account.lamports # doctest: +SKIP
             1
         """  # noqa: E501
-        if encoding == "jsonParsed":
-            raise ValueError("get_program_accounts can't parse jsonParsed data, use get_program_accounts_json_parsed")
         body = self._get_program_accounts_body(
             pubkey=pubkey,
             commitment=commitment,
@@ -791,7 +795,14 @@ class AsyncClient(_ClientCore):
             data_slice=data_slice,
             filters=filters,
         )
-        return await self._provider.make_request(body, GetProgramAccountsResp)
+        try:
+            return await self._provider.make_request(body, GetProgramAccountsResp)
+        except SerdeJSONError as exc:
+            if encoding != "jsonParsed":
+                raise
+            raise ValueError(
+                "get_program_accounts can't hold parsed account data, use get_program_accounts_json_parsed"
+            ) from exc
 
     async def get_program_accounts_json_parsed(
         self,
