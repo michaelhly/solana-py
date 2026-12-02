@@ -26,6 +26,7 @@ from solders.keypair import Keypair
 from solders.system_program import transfer, TransferParams
 from solders.transaction import VersionedTransaction
 from solders.message import MessageV0
+from solders.signature import Signature
 from solders.compute_budget import set_compute_unit_limit, set_compute_unit_price
 
 
@@ -41,9 +42,12 @@ async def get_simulation_compute_units(rpc, instructions, payer_pubkey, lookup_t
             recent_blockhash=recent_blockhash.value.blockhash,
         )
 
-        transaction = VersionedTransaction(message, [])
+        # Simulation does not need private keys when signature verification is disabled.
+        transaction = VersionedTransaction.populate(
+            message, [Signature.default()] * message.header.num_required_signatures
+        )
 
-        simulation_result = await rpc.simulate_transaction(transaction)
+        simulation_result = await rpc.simulate_transaction(transaction, sig_verify=False)
 
         if simulation_result.value.err:
             print(f"Simulation error: {simulation_result.value.err}")
