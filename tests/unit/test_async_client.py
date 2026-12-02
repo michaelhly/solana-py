@@ -623,6 +623,14 @@ async def test_get_program_accounts_defaults_to_base64(unit_test_http_client_asy
     assert json.loads(post_mock.call_args.kwargs["content"])["params"][1]["encoding"] == "base64"
 
 
+@pytest.mark.parametrize("method", ["get_account_info", "get_program_accounts"])
+async def test_json_parsed_encoding_points_to_json_parsed_method(unit_test_http_client_async, method):
+    """The response type can't hold parsed data, so the call used to end in SerdeJSONError."""
+    with patch("httpx2.AsyncClient.post") as post_mock, pytest.raises(ValueError, match=f"{method}_json_parsed"):
+        await getattr(unit_test_http_client_async, method)(SYSTEM_PROGRAM_ID, encoding="jsonParsed")
+    post_mock.assert_not_called()
+
+
 def test_get_token_accounts_by_owner_body(unit_test_http_client_async):
     """Test generating getTokenAccountsByOwner body from token account opts."""
     owner = Pubkey([0] * 31 + [0])
