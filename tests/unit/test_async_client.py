@@ -623,6 +623,27 @@ async def test_get_program_accounts_defaults_to_base64(unit_test_http_client_asy
     assert json.loads(post_mock.call_args.kwargs["content"])["params"][1]["encoding"] == "base64"
 
 
+_PARSED_ACCOUNT = (
+    '{"data":{"parsed":{"info":{},"type":"mint"},"program":"spl-token","space":82},'
+    '"executable":false,"lamports":1,"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","rentEpoch":0,"space":82}'
+)
+
+
+@pytest.mark.parametrize(
+    ("method", "result"),
+    [
+        ("get_account_info", '{"context":{"slot":1},"value":' + _PARSED_ACCOUNT + "}"),
+        ("get_program_accounts", '[{"pubkey":"11111111111111111111111111111111","account":' + _PARSED_ACCOUNT + "}]"),
+    ],
+)
+async def test_json_parsed_encoding_points_to_json_parsed_method(unit_test_http_client_async, method, result):
+    """Parsed data used to end in a bare SerdeJSONError."""
+    raw = '{"jsonrpc":"2.0","result":' + result + ',"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock, pytest.raises(ValueError, match=f"{method}_json_parsed"):
+        post_mock.return_value = _mock_response(raw)
+        await getattr(unit_test_http_client_async, method)(SYSTEM_PROGRAM_ID, encoding="jsonParsed")
+
+
 def test_get_token_accounts_by_owner_body(unit_test_http_client_async):
     """Test generating getTokenAccountsByOwner body from token account opts."""
     owner = Pubkey([0] * 31 + [0])

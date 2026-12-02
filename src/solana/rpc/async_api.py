@@ -8,6 +8,7 @@ from time import time
 from typing import Any, overload
 
 from pydantic import TypeAdapter
+from solders.errors import SerdeJSONError
 from solders.message import MessageV0
 from solders.pubkey import Pubkey
 from solders.rpc.requests import GetRecentPrioritizationFees
@@ -233,16 +234,12 @@ class AsyncClient(_ClientCore):
         Args:
             pubkey: Pubkey of account to query
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
-            encoding: (optional) Encoding for Account data, either "base58" (slow), "base64", "base64+zstd", or
-                "jsonParsed". Default is "base64".
+            encoding: (optional) Encoding for Account data, either "base58" (slow), "base64", or "base64+zstd".
+                Default is "base64". For "jsonParsed" use `get_account_info_json_parsed`.
 
                 - "base58" is limited to Account data of less than 128 bytes.
                 - "base64" will return base64 encoded data for Account data of any size.
                 - "base64+zstd" will return Zstandard-compressed data, base64 encoded.
-                - "jsonParsed" encoding attempts to use program-specific state parsers to return more human-readable and explicit account state data.
-
-                If jsonParsed is requested but a parser cannot be found, the field falls back to base64 encoding,
-                detectable when the data field is type. (jsonParsed encoding is UNSTABLE).
             data_slice: (optional) Option to limit the returned account data using the provided `offset`: <usize> and
                 `length`: <usize> fields; only available for "base58" or "base64" encoding.
 
@@ -259,14 +256,21 @@ class AsyncClient(_ClientCore):
                     rent_epoch: 371,
                 },
             )
-        """  # noqa: E501
+        """
         body = self._get_account_info_body(
             pubkey=pubkey,
             commitment=commitment,
             encoding=encoding,
             data_slice=data_slice,
         )
-        return await self._provider.make_request(body, GetAccountInfoResp)
+        try:
+            return await self._provider.make_request(body, GetAccountInfoResp)
+        except SerdeJSONError as exc:
+            if encoding != "jsonParsed":
+                raise
+            raise ValueError(
+                "get_account_info can't hold parsed account data, use get_account_info_json_parsed"
+            ) from exc
 
     async def get_account_info_json_parsed(
         self,
@@ -768,8 +772,8 @@ class AsyncClient(_ClientCore):
         Args:
             pubkey: Pubkey of program
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
-            encoding: (optional) Encoding for Account data, either "base58" (slow), "base64", "base64+zstd", or
-                "jsonParsed". Default is "base64".
+            encoding: (optional) Encoding for Account data, either "base58" (slow), "base64", or "base64+zstd".
+                Default is "base64". For "jsonParsed" use `get_program_accounts_json_parsed`.
             data_slice: (optional) Limit the returned account data using the provided `offset`: <usize> and
                 `length`: <usize> fields; only available for "base58" or "base64" encoding.
             filters: (optional) Options to compare a provided series of bytes with program account data at a particular offset.
@@ -791,7 +795,14 @@ class AsyncClient(_ClientCore):
             data_slice=data_slice,
             filters=filters,
         )
-        return await self._provider.make_request(body, GetProgramAccountsResp)
+        try:
+            return await self._provider.make_request(body, GetProgramAccountsResp)
+        except SerdeJSONError as exc:
+            if encoding != "jsonParsed":
+                raise
+            raise ValueError(
+                "get_program_accounts can't hold parsed account data, use get_program_accounts_json_parsed"
+            ) from exc
 
     async def get_program_accounts_json_parsed(
         self,
