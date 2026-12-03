@@ -38,7 +38,10 @@ class TokenAccountOpts(PydanticModel):
     program_id: Pubkey | None = None
     """Public key of the Token program ID that owns the accounts."""
     encoding: str = "base64"
-    """Encoding for Account data, either "base58" (slow), "base64", or "jsonParsed"."""
+    """Encoding for Account data, either "base58" (slow) or "base64".
+
+    For "jsonParsed" use the `_json_parsed` variants of the token account methods.
+    """
     data_slice: DataSliceOpts | None = None
     """Option to limit the returned account data, only available for "base58" or "base64" encoding."""
 
