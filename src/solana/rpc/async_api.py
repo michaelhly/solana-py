@@ -710,6 +710,7 @@ class AsyncClient(_ClientCore):
             pubkeys: list of Pubkeys to query
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
             encoding: (optional) Encoding for Account data, either "base58" (slow), "base64", or "base64+zstd".
+                Default is "base64". For "jsonParsed" use `get_multiple_accounts_json_parsed`.
 
                 - "base58" is limited to Account data of less than 128 bytes.
                 - "base64" will return base64 encoded data for Account data of any size.
@@ -731,7 +732,14 @@ class AsyncClient(_ClientCore):
             encoding=encoding,
             data_slice=data_slice,
         )
-        return await self._provider.make_request(body, GetMultipleAccountsResp)
+        try:
+            return await self._provider.make_request(body, GetMultipleAccountsResp)
+        except SerdeJSONError as exc:
+            if encoding != "jsonParsed":
+                raise
+            raise ValueError(
+                "get_multiple_accounts can't hold parsed account data, use get_multiple_accounts_json_parsed"
+            ) from exc
 
     async def get_multiple_accounts_json_parsed(
         self,
@@ -977,7 +985,15 @@ class AsyncClient(_ClientCore):
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
         """
         body = self._get_token_accounts_by_delegate_body(delegate, opts, commitment)
-        return await self._provider.make_request(body, GetTokenAccountsByDelegateResp)
+        try:
+            return await self._provider.make_request(body, GetTokenAccountsByDelegateResp)
+        except SerdeJSONError as exc:
+            if opts.encoding != "jsonParsed":
+                raise
+            raise ValueError(
+                "get_token_accounts_by_delegate can't hold parsed account data, "
+                "use get_token_accounts_by_delegate_json_parsed"
+            ) from exc
 
     async def get_token_accounts_by_delegate_json_parsed(
         self,
@@ -1025,7 +1041,15 @@ class AsyncClient(_ClientCore):
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
         """
         body = self._get_token_accounts_by_owner_body(owner, opts, commitment)
-        return await self._provider.make_request(body, GetTokenAccountsByOwnerResp)
+        try:
+            return await self._provider.make_request(body, GetTokenAccountsByOwnerResp)
+        except SerdeJSONError as exc:
+            if opts.encoding != "jsonParsed":
+                raise
+            raise ValueError(
+                "get_token_accounts_by_owner can't hold parsed account data, "
+                "use get_token_accounts_by_owner_json_parsed"
+            ) from exc
 
     async def get_token_largest_accounts(
         self, pubkey: Pubkey, commitment: Commitment | None = None

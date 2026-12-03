@@ -644,6 +644,42 @@ async def test_json_parsed_encoding_points_to_json_parsed_method(unit_test_http_
         await getattr(unit_test_http_client_async, method)(SYSTEM_PROGRAM_ID, encoding="jsonParsed")
 
 
+_PARSED_KEYED = (
+    '{"context":{"slot":1},"value":[{"pubkey":"11111111111111111111111111111111","account":' + _PARSED_ACCOUNT + "}]}"
+)
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "result"),
+    [
+        (
+            "get_multiple_accounts",
+            ([SYSTEM_PROGRAM_ID],),
+            '{"context":{"slot":1},"value":[' + _PARSED_ACCOUNT + "]}",
+        ),
+        (
+            "get_token_accounts_by_owner",
+            (SYSTEM_PROGRAM_ID, TokenAccountOpts(program_id=SYSTEM_PROGRAM_ID, encoding="jsonParsed")),
+            _PARSED_KEYED,
+        ),
+        (
+            "get_token_accounts_by_delegate",
+            (SYSTEM_PROGRAM_ID, TokenAccountOpts(program_id=SYSTEM_PROGRAM_ID, encoding="jsonParsed")),
+            _PARSED_KEYED,
+        ),
+    ],
+)
+async def test_json_parsed_encoding_points_to_json_parsed_method_more(
+    unit_test_http_client_async, method, args, result
+):
+    """Same trap as above for the other methods that take an account encoding."""
+    raw = '{"jsonrpc":"2.0","result":' + result + ',"id":0}'
+    kwargs = {"encoding": "jsonParsed"} if method == "get_multiple_accounts" else {}
+    with patch("httpx2.AsyncClient.post") as post_mock, pytest.raises(ValueError, match=f"{method}_json_parsed"):
+        post_mock.return_value = _mock_response(raw)
+        await getattr(unit_test_http_client_async, method)(*args, **kwargs)
+
+
 def test_get_token_accounts_by_owner_body(unit_test_http_client_async):
     """Test generating getTokenAccountsByOwner body from token account opts."""
     owner = Pubkey([0] * 31 + [0])
