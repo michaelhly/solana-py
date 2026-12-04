@@ -31,7 +31,7 @@ async def main():
     destination_token_account = Pubkey.from_string("GfVPzUxMDvhFJ1Xs6C9i47XQRSapTd8LHw5grGuTquyQ")
 
     # Amount to mint (in smallest unit)
-    amount_to_mint = 1000000000  # 1 token with 9 decimals
+    amount_to_mint = 1_000_000  # 1 token with 6 decimals
 
     async with rpc:
         # Create mint instruction
