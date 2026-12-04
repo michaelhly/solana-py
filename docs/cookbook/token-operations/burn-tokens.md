@@ -31,7 +31,7 @@ async def main():
     token_account = Pubkey.from_string("GfVPzUxMDvhFJ1Xs6C9i47XQRSapTd8LHw5grGuTquyQ")
 
     # Amount to burn (in smallest unit)
-    amount_to_burn = 500000000  # 0.5 tokens with 9 decimals
+    amount_to_burn = 500_000  # 0.5 tokens with 6 decimals
 
     async with rpc:
         # Create burn instruction

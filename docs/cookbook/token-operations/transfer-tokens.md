@@ -31,11 +31,11 @@ async def main():
     receiver = Keypair()
     mint_address = Pubkey.from_string("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU")
 
-    # Token decimals (usually 9 for most tokens)
-    decimals = 9
+    # Devnet USDC uses 6 decimals
+    decimals = 6
 
     # Amount to transfer (in smallest unit)
-    amount_to_transfer = 10_000_000_000  # 10 tokens with 9 decimals
+    amount_to_transfer = 10_000_000  # 10 tokens with 6 decimals
 
     async with rpc:
         # Get associated token addresses
