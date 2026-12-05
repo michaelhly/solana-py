@@ -1240,11 +1240,8 @@ class AsyncClient(_ClientCore):
             inner_instructions: If true the response will include inner instructions.
                 These inner instructions will be `jsonParsed` where possible, otherwise json.
             accounts_addresses: An array of accounts to return, as base-58 encoded strings
-            accounts_encoding: Encoding for returned Account data.
-                Note: jsonParsed encoding attempts to use program-specific state parsers to return more
-                human-readable and explicit account state data. If jsonParsed is requested but a parser
-                cannot be found, the field falls back to base64 encoding, detectable when the returned
-                accounts field is type string.
+            accounts_encoding: Encoding for returned Account data, either "base58", "base64" or "base64+zstd".
+                "jsonParsed" raises ``ValueError`` because the response type can't hold parsed account data.
 
         Example:
             >>> solana_client = AsyncClient("http://localhost:8899")
@@ -1259,6 +1256,8 @@ class AsyncClient(_ClientCore):
             >>> (await solana_client.simulate_transaction(tx)).value.logs  # doctest: +SKIP
             ['BPF program 83astBRguLMdt2h5U1Tpdq5tjFoJ6noeGwaY3mDLVcri success']
         """
+        if accounts_addresses is not None and accounts_encoding == "jsonParsed":
+            raise ValueError("simulate_transaction can't hold parsed account data, use base64 for accounts_encoding")
         body = self._simulate_transaction_body(
             txn,
             sig_verify,
