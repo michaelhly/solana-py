@@ -10,6 +10,7 @@
 - `commitment_comparator()` returned `1` instead of `0` for equal commitments when one of them was a plain string, such as `"confirmed"` against `Commitment.CONFIRMED`, because it compared by identity. Plain strings are accepted everywhere else, so `AsyncClient(commitment="confirmed").commitment` compared as more finalized than `Confirmed`. It now compares by value.
 - `get_account_info()` and `get_program_accounts()` listed `"jsonParsed"` as an encoding, but their response types can't hold parsed data, so any account the node could parse ended in `SerdeJSONError: data did not match any variant of untagged enum Resp`. That case now raises `ValueError` pointing to `get_account_info_json_parsed()` and `get_program_accounts_json_parsed()`. Accounts without a parser still come back as before.
 - `get_multiple_accounts()`, `get_token_accounts_by_owner()` and `get_token_accounts_by_delegate()` hit the same `SerdeJSONError` with `"jsonParsed"`, which `TokenAccountOpts.encoding` even listed as an option. They now raise the same `ValueError` pointing to their `_json_parsed` methods.
+- `simulate_transaction()` documented `"jsonParsed"` for `accounts_encoding`, but `SimulateTransactionResp` can't hold parsed account data. The call returned and then reading `.value.accounts` raised `PanicException: Cannot decode JsonParsed here.`, which `except Exception` doesn't catch. It now raises `ValueError` before sending the request.
 
 ## [0.42.0] - 2026-11-10
 

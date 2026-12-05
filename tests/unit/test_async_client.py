@@ -10,6 +10,8 @@ import pytest
 from pydantic import BaseModel, Field, ValidationError
 from solders.account_decoder import UiAccountEncoding, UiDataSliceConfig
 from solders.commitment_config import CommitmentLevel
+from solders.hash import Hash
+from solders.message import MessageV0
 from solders.pubkey import Pubkey
 from solders.rpc.config import (
     RpcAccountInfoConfig,
@@ -28,6 +30,8 @@ from solders.rpc.requests import (
     GetTokenAccountsByOwner,
 )
 from solders.signature import Signature
+from solders.system_program import TransferParams, transfer
+from solders.transaction import VersionedTransaction
 from solders.transaction_status import TransactionDetails, UiTransactionEncoding
 
 from solana.constants import SYSTEM_PROGRAM_ID
@@ -678,6 +682,26 @@ async def test_json_parsed_encoding_points_to_json_parsed_method_more(
     with patch("httpx2.AsyncClient.post") as post_mock, pytest.raises(ValueError, match=f"{method}_json_parsed"):
         post_mock.return_value = _mock_response(raw)
         await getattr(unit_test_http_client_async, method)(*args, **kwargs)
+
+
+async def test_simulate_transaction_rejects_json_parsed_accounts(unit_test_http_client_async):
+    """Parsed accounts used to parse fine and then panic on `.value.accounts`."""
+    payer = Pubkey([0] * 31 + [9])
+    msg = MessageV0.try_compile(
+        payer, [transfer(TransferParams(from_pubkey=payer, to_pubkey=payer, lamports=1))], [], Hash.default()
+    )
+    txn = VersionedTransaction.populate(msg, [Signature.default()])
+    raw = (
+        '{"jsonrpc":"2.0","result":{"context":{"slot":1},"value":{"err":null,"logs":[],'
+        '"accounts":[' + _PARSED_ACCOUNT + '],"unitsConsumed":150}},"id":0}'
+    )
+    with patch("httpx2.AsyncClient.post") as post_mock, pytest.raises(ValueError, match="accounts_encoding"):
+        post_mock.return_value = _mock_response(raw)
+        resp = await unit_test_http_client_async.simulate_transaction(
+            txn, accounts_addresses=[SYSTEM_PROGRAM_ID], accounts_encoding="jsonParsed"
+        )
+        _ = resp.value.accounts
+    post_mock.assert_not_called()
 
 
 def test_get_token_accounts_by_owner_body(unit_test_http_client_async):
