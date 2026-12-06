@@ -627,6 +627,15 @@ async def test_get_program_accounts_defaults_to_base64(unit_test_http_client_asy
     assert json.loads(post_mock.call_args.kwargs["content"])["params"][1]["encoding"] == "base64"
 
 
+async def test_get_leader_schedule_takes_a_slot(unit_test_http_client_async):
+    """The RPC takes a slot, so an epoch number passed as `epoch` asked for epoch 0 and got null."""
+    raw = '{"jsonrpc":"2.0","result":null,"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        await unit_test_http_client_async.get_leader_schedule(slot=478024903)
+    assert json.loads(post_mock.call_args.kwargs["content"])["params"][0] == 478024903
+
+
 _PARSED_ACCOUNT = (
     '{"data":{"parsed":{"info":{},"type":"mint"},"program":"spl-token","space":82},'
     '"executable":false,"lamports":1,"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","rentEpoch":0,"space":82}'
