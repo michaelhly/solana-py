@@ -660,13 +660,13 @@ class AsyncClient(_ClientCore):
         return await self._provider.make_request(body, GetLargestAccountsResp)
 
     async def get_leader_schedule(
-        self, epoch: int | None = None, commitment: Commitment | None = None
+        self, slot: int | None = None, commitment: Commitment | None = None
     ) -> GetLeaderScheduleResp:
         """Returns the leader schedule for an epoch.
 
         Args:
-            epoch: Fetch the leader schedule for the epoch that corresponds to the provided slot.
-                If unspecified, the leader schedule for the current epoch is fetched.
+            slot: Fetch the leader schedule for the epoch that contains this slot. It is a slot, not an
+                epoch number. If unspecified, the leader schedule for the current epoch is fetched.
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
 
         Example:
@@ -677,7 +677,7 @@ class AsyncClient(_ClientCore):
                 HMU77m6WSL9Xew9YvVCgz1hLuhzamz74eD9avi4XPdr,
             ), [346448, 346449, 346450, 346451, 369140, 369141, 369142, 369143, 384204, 384205, 384206, 384207])
         """
-        body = self._get_leader_schedule_body(epoch, commitment)
+        body = self._get_leader_schedule_body(slot, commitment)
         return await self._provider.make_request(body, GetLeaderScheduleResp)
 
     async def get_minimum_balance_for_rent_exemption(

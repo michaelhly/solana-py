@@ -11,6 +11,7 @@
 - `get_account_info()` and `get_program_accounts()` listed `"jsonParsed"` as an encoding, but their response types can't hold parsed data, so any account the node could parse ended in `SerdeJSONError: data did not match any variant of untagged enum Resp`. That case now raises `ValueError` pointing to `get_account_info_json_parsed()` and `get_program_accounts_json_parsed()`. Accounts without a parser still come back as before.
 - `get_multiple_accounts()`, `get_token_accounts_by_owner()` and `get_token_accounts_by_delegate()` hit the same `SerdeJSONError` with `"jsonParsed"`, which `TokenAccountOpts.encoding` even listed as an option. They now raise the same `ValueError` pointing to their `_json_parsed` methods.
 - `simulate_transaction()` documented `"jsonParsed"` for `accounts_encoding`, but `SimulateTransactionResp` can't hold parsed account data. The call returned and then reading `.value.accounts` raised `PanicException: Cannot decode JsonParsed here.`, which `except Exception` doesn't catch. It now raises `ValueError` before sending the request.
+- `get_leader_schedule()` named its argument `epoch`, but the RPC method takes a slot and returns the schedule of the epoch that contains it. An epoch number such as `1106` was read as slot 1106 in epoch 0, so mainnet returned `None`. The argument is now `slot`; callers passing `epoch=` by keyword need to pass a slot as `slot=` instead.
 
 ## [0.42.0] - 2026-11-10
 
