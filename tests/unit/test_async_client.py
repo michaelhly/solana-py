@@ -627,6 +627,19 @@ async def test_get_program_accounts_defaults_to_base64(unit_test_http_client_asy
     assert json.loads(post_mock.call_args.kwargs["content"])["params"][1]["encoding"] == "base64"
 
 
+@pytest.mark.parametrize("filter_opt", ["circulating", "nonCirculating"])
+async def test_get_largest_accounts_sends_filter_in_config(unit_test_http_client_async, filter_opt):
+    """The filter belongs in the one config object; a node rejects it as a second param."""
+    raw = '{"jsonrpc":"2.0","result":{"context":{"slot":1},"value":[]},"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        await unit_test_http_client_async.get_largest_accounts(filter_opt=filter_opt)
+    params = json.loads(post_mock.call_args.kwargs["content"])["params"]
+    assert len(params) == 1
+    assert params[0]["commitment"] == "processed"
+    assert params[0]["filter"] == filter_opt
+
+
 _PARSED_ACCOUNT = (
     '{"data":{"parsed":{"info":{},"type":"mint"},"program":"spl-token","space":82},'
     '"executable":false,"lamports":1,"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","rentEpoch":0,"space":82}'
