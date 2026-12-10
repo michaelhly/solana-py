@@ -11,6 +11,7 @@
 - `get_account_info()` and `get_program_accounts()` listed `"jsonParsed"` as an encoding, but their response types can't hold parsed data, so any account the node could parse ended in `SerdeJSONError: data did not match any variant of untagged enum Resp`. That case now raises `ValueError` pointing to `get_account_info_json_parsed()` and `get_program_accounts_json_parsed()`. Accounts without a parser still come back as before.
 - `get_multiple_accounts()`, `get_token_accounts_by_owner()` and `get_token_accounts_by_delegate()` hit the same `SerdeJSONError` with `"jsonParsed"`, which `TokenAccountOpts.encoding` even listed as an option. They now raise the same `ValueError` pointing to their `_json_parsed` methods.
 - `simulate_transaction()` documented `"jsonParsed"` for `accounts_encoding`, but `SimulateTransactionResp` can't hold parsed account data. The call returned and then reading `.value.accounts` raised `PanicException: Cannot decode JsonParsed here.`, which `except Exception` doesn't catch. It now raises `ValueError` before sending the request.
+- `get_largest_accounts()` with `filter_opt` always failed with `Invalid params: Expected from 0 to 1 parameters.`, because solders' `GetLargestAccounts` sent the filter as a second param. `getLargestAccounts` takes a single config object, so the filter now goes into it next to the commitment.
 
 ## [0.42.0] - 2026-11-10
 
