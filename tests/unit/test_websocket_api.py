@@ -17,6 +17,12 @@ from solders.rpc.responses import (
     parse_websocket_message,
 )
 from solders.signature import Signature
+from solders.transaction_status import (
+    InstructionErrorCustom,
+    InstructionErrorFieldless,
+    TransactionErrorFieldless,
+    TransactionErrorInstructionError,
+)
 from websockets.exceptions import ConnectionClosedOK, ProtocolError
 from websockets.frames import Close, CloseCode
 
@@ -510,6 +516,46 @@ async def test_received_signature_notification_is_delivered(monkeypatch):
         '{"result":{"context":{"slot":6},"value":{"err":null}},"subscription":1}}'
     )
     assert isinstance(await client.recv(), SignatureNotification)
+    assert subscription.subscription_id not in client._subscriptions
+    assert client.connection_state is ConnectionState.OPEN
+    await client.close()
+
+
+@pytest.mark.parametrize(
+    ("err", "expected"),
+    [
+        (
+            {"InstructionError": [0, {"Custom": 6001}]},
+            TransactionErrorInstructionError(0, InstructionErrorCustom(6001)),
+        ),
+        (
+            {"InstructionError": [1, "InvalidArgument"]},
+            TransactionErrorInstructionError(1, InstructionErrorFieldless.InvalidArgument),
+        ),
+        ("AccountNotFound", TransactionErrorFieldless.AccountNotFound),
+    ],
+)
+async def test_failed_signature_notification_is_delivered(monkeypatch, err, expected):
+    """A failed transaction's signature notification, such as a custom program error, must not end the connection."""
+    fake_ws = _FakeWebSocket('{"jsonrpc":"2.0","result":1,"id":{request_id}}')
+    client = await _connected(monkeypatch, fake_ws)
+
+    subscription = await client.signature_subscribe(signature=Signature.default())
+
+    await fake_ws._messages.put(
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "method": "signatureNotification",
+                "params": {"result": {"context": {"slot": 6}, "value": {"err": err}}, "subscription": 1},
+            }
+        )
+    )
+    notification = await client.recv()
+    assert isinstance(notification, SignatureNotification)
+    assert notification.subscription == 1
+    assert notification.result.context.slot == 6
+    assert notification.result.value.err == expected
     assert subscription.subscription_id not in client._subscriptions
     assert client.connection_state is ConnectionState.OPEN
     await client.close()

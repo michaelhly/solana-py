@@ -12,6 +12,7 @@
 - `get_multiple_accounts()`, `get_token_accounts_by_owner()` and `get_token_accounts_by_delegate()` hit the same `SerdeJSONError` with `"jsonParsed"`, which `TokenAccountOpts.encoding` even listed as an option. They now raise the same `ValueError` pointing to their `_json_parsed` methods.
 - `simulate_transaction()` documented `"jsonParsed"` for `accounts_encoding`, but `SimulateTransactionResp` can't hold parsed account data. The call returned and then reading `.value.accounts` raised `PanicException: Cannot decode JsonParsed here.`, which `except Exception` doesn't catch. It now raises `ValueError` before sending the request.
 - `get_largest_accounts()` with `filter_opt` always failed with `Invalid params: Expected from 0 to 1 parameters.`, because solders' `GetLargestAccounts` sent the filter as a second param. `getLargestAccounts` takes a single config object, so the filter now goes into it next to the commitment.
+- `signature_subscribe()` closed the connection with `SerdeJSONError` when the transaction failed with a program error, dropping every other subscription on it. solders can't parse the `{"Custom": <code>}` instruction error the node sends in that `signatureNotification`, so the client now reads the error itself and delivers the `SignatureNotification`, with `err` set as in `get_signature_statuses()`.
 
 ## [0.42.0] - 2026-11-10
 
