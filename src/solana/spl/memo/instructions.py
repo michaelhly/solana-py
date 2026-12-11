@@ -42,13 +42,8 @@ class AddMemoParams(PydanticModel):
     @model_validator(mode="after")
     def _check_v3_memo_length(self) -> AddMemoParams:
         # Memo v3 exceeds the default compute budget past 566 UTF-8 bytes even without signers.
-        if (
-            self.program_id == MEMO_V3_PROGRAM_ID
-            and len(self.memo.encode("utf-8")) > _MAX_MEMO_V3_BYTES
-        ):
-            raise ValueError(
-                f"Memo v3 instructions cannot exceed {_MAX_MEMO_V3_BYTES} UTF-8 bytes."
-            )
+        if self.program_id == MEMO_V3_PROGRAM_ID and len(self.memo.encode("utf-8")) > _MAX_MEMO_V3_BYTES:
+            raise ValueError(f"Memo v3 instructions cannot exceed {_MAX_MEMO_V3_BYTES} UTF-8 bytes.")
         return self
 
 
@@ -83,9 +78,7 @@ def add_memo(params: AddMemoParams) -> Instruction:
         >>> parsed.signers == (signer,)
         True
     """
-    accounts = [
-        AccountMeta(pubkey=s, is_signer=True, is_writable=False) for s in params.signers
-    ]
+    accounts = [AccountMeta(pubkey=s, is_signer=True, is_writable=False) for s in params.signers]
     return Instruction(
         program_id=params.program_id,
         data=params.memo.encode("utf-8"),
