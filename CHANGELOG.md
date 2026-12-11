@@ -13,6 +13,10 @@
 - `simulate_transaction()` documented `"jsonParsed"` for `accounts_encoding`, but `SimulateTransactionResp` can't hold parsed account data. The call returned and then reading `.value.accounts` raised `PanicException: Cannot decode JsonParsed here.`, which `except Exception` doesn't catch. It now raises `ValueError` before sending the request.
 - `get_largest_accounts()` with `filter_opt` always failed with `Invalid params: Expected from 0 to 1 parameters.`, because solders' `GetLargestAccounts` sent the filter as a second param. `getLargestAccounts` takes a single config object, so the filter now goes into it next to the commitment.
 
+### Changed
+
+- **BREAKING**: Replace `spl.memo` with `solana.spl.memo`, modelled after the Codama-generated Rust/TS clients. `create_memo(MemoParams)` becomes `add_memo(AddMemoParams)` and `decode_create_memo()` becomes `parse_add_memo()`. `memo` is now a `str` instead of `bytes`, `signer` becomes `signers`, and signers are read-only instead of writable. `parse_add_memo()` returns `ParsedAddMemoInstruction(program_id, data=AddMemoInstructionData(memo), signers)`. `program_id` defaults to the Memo v4 program (`MEMO_V4_PROGRAM_ID`); the previous default is `MEMO_V3_PROGRAM_ID`, which is wire-compatible. `spl.memo.constants` is replaced by `solana.spl.memo.programs`.
+
 ## [0.42.0] - 2026-11-10
 
 ### Added
