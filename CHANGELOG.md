@@ -12,6 +12,7 @@
 - `get_multiple_accounts()`, `get_token_accounts_by_owner()` and `get_token_accounts_by_delegate()` hit the same `SerdeJSONError` with `"jsonParsed"`, which `TokenAccountOpts.encoding` even listed as an option. They now raise the same `ValueError` pointing to their `_json_parsed` methods.
 - `simulate_transaction()` documented `"jsonParsed"` for `accounts_encoding`, but `SimulateTransactionResp` can't hold parsed account data. The call returned and then reading `.value.accounts` raised `PanicException: Cannot decode JsonParsed here.`, which `except Exception` doesn't catch. It now raises `ValueError` before sending the request.
 - `get_largest_accounts()` with `filter_opt` always failed with `Invalid params: Expected from 0 to 1 parameters.`, because solders' `GetLargestAccounts` sent the filter as a second param. `getLargestAccounts` takes a single config object, so the filter now goes into it next to the commitment.
+- `SolanaWsClient` kept the connection open when a `*_subscribe()` or `unsubscribe()` call was cancelled, or its `asyncio.timeout` expired, while `send()` waited for a full write buffer to drain. websockets has already written the request by then, so the server could create a subscription whose ID the client never learned and whose notifications it kept delivering. As documented for requests already on the wire, the client now tears down the connection.
 
 ## [0.42.0] - 2026-11-10
 
