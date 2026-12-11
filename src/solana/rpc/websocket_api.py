@@ -51,7 +51,11 @@ from solders.rpc.requests import (
 )
 from solders.rpc.responses import (
     Notification,
+    RpcResponseContext,
+    RpcSignatureResponse,
+    RpcSimulateTransactionResult,
     SignatureNotification,
+    SignatureNotificationResult,
     SubscriptionResult,
     UnsubscribeResult,
     parse_websocket_message,
@@ -197,14 +201,38 @@ def _received_signature(item: Any) -> SignatureReceivedNotification | None:
         return None
 
 
+def _failed_signature(item: Any) -> SignatureNotification | None:
+    """Return the signature notification in *item* if it reports a transaction error.
+
+    solders reads this error in its own layout, where a ``Custom`` instruction error is a
+    bare number, so the ``{"Custom": <code>}`` the node sends for a failed program doesn't
+    parse. The node sends the same error type as in a simulation result, so it is read as one.
+    """
+    try:
+        if item["method"] != "signatureNotification":
+            return None
+        params = item["params"]
+        result = params["result"]
+        err = result["value"]["err"]
+        if err is None:
+            return None
+        context = RpcResponseContext.from_json(json.dumps(result["context"]))
+        subscription = params["subscription"]
+    except (KeyError, TypeError):
+        return None
+    error = RpcSimulateTransactionResult.from_json(json.dumps({"err": err})).err
+    return SignatureNotification(SignatureNotificationResult(RpcSignatureResponse(error), context), subscription)
+
+
 def _parse_frame(text: str) -> list[JsonRpcResponseEnvelope | WebsocketMessage | SignatureReceivedNotification]:
     """Parse one frame, keeping error envelopes away from solders.
 
     solders resolves the numeric code into a typed error and keeps only the
     message, and it panics outright on errors that omit ``data`` -- a panic is
     not an ``Exception``, so the reader could not even record it. solders also
-    rejects the ``"receivedSignature"`` signature notification, which would
-    otherwise end the connection, so that one is parsed here too.
+    rejects the ``"receivedSignature"`` signature notification and the custom
+    program error of a failed transaction's signature notification, either of
+    which would otherwise end the connection, so those are parsed here too.
     """
     payload = json.loads(text)
     parsed: list[JsonRpcResponseEnvelope | WebsocketMessage | SignatureReceivedNotification] = []
@@ -220,6 +248,8 @@ def _parse_frame(text: str) -> list[JsonRpcResponseEnvelope | WebsocketMessage |
             parsed.append(JsonRpcResponseEnvelope.model_validate(item))
         elif (received := _received_signature(item)) is not None:
             parsed.append(received)
+        elif (failed := _failed_signature(item)) is not None:
+            parsed.append(failed)
         else:
             parsed.extend(parse_websocket_message(json.dumps(item)))
     return parsed
