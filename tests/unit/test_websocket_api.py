@@ -526,6 +526,39 @@ async def test_response_after_timeout_is_ignored():
     await client.close()
 
 
+class _FullWriteBuffer(_FakeWebSocket):
+    """Like websockets, writes the frame to the transport, then waits for a buffer that never drains."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.written: list[str] = []
+        self.draining = asyncio.Event()
+
+    async def send(self, request: str) -> None:
+        self.written.append(request)
+        self.draining.set()
+        await asyncio.Event().wait()
+
+
+async def test_cancel_while_send_drains_abandons_the_connection(monkeypatch):
+    """A request cancelled in send() was already written, so the server may create an orphaned subscription."""
+    fake_ws = _FullWriteBuffer()
+    client = await _connected(monkeypatch, fake_ws)
+    subscribing = asyncio.create_task(client.account_subscribe(pubkey=Pubkey.default()))
+    await fake_ws.draining.wait()
+
+    subscribing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await subscribing
+
+    assert len(fake_ws.written) == 1
+    assert client.connection_state is ConnectionState.CLOSED
+    with pytest.raises(asyncio.CancelledError):
+        await client.recv()
+    await client.close()
+    assert fake_ws.closed
+
+
 async def test_recv_blocked_during_local_close_reports_clean_closure(monkeypatch):
     client = await _connected(monkeypatch, _FakeWebSocket())
     receiver = asyncio.create_task(client.recv())
