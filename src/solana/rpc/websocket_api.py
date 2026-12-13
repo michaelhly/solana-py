@@ -491,7 +491,9 @@ class SolanaWsClient:
                 pending.send_started = True
                 try:
                     await ws.send(serialized)
-                except Exception as exc:
+                except BaseException as exc:
+                    # websockets writes the frame before it waits for the buffer to drain,
+                    # so even a cancelled send() has put the request on the wire.
                     self._abandon(exc)
                     raise
         except BaseException:

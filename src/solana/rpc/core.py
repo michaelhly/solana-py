@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 
 from solders.account_decoder import UiAccountEncoding, UiDataSliceConfig
@@ -15,6 +16,7 @@ from solders.rpc.config import (
     RpcContextConfig,
     RpcEpochConfig,
     RpcGetVoteAccountsConfig,
+    RpcLargestAccountsConfig,
     RpcLargestAccountsFilter,
     RpcLeaderScheduleConfig,
     RpcProgramAccountsConfig,
@@ -50,7 +52,6 @@ from solders.rpc.requests import (
     GetInflationGovernor,
     GetInflationRate,
     GetInflationReward,
-    GetLargestAccounts,
     GetLatestBlockhash,
     GetLeaderSchedule,
     GetMinimumBalanceForRentExemption,
@@ -91,6 +92,7 @@ from solana.rpc.models import (
 )
 
 from .commitment import Commitment, Confirmed, Finalized, Processed
+from .jsonrpc import JsonRpcRequest
 
 _COMMITMENT_TO_SOLDERS = {
     Finalized: CommitmentLevel.Finalized,
@@ -280,10 +282,13 @@ class _ClientCore:
         commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]
         return GetInflationGovernor(commitment_to_use)
 
-    def _get_largest_accounts_body(self, filter_opt: str | None, commitment: Commitment | None) -> GetLargestAccounts:
+    def _get_largest_accounts_body(self, filter_opt: str | None, commitment: Commitment | None) -> JsonRpcRequest:
         filter_to_use = None if filter_opt is None else _LARGEST_ACCOUNTS_FILTER_TO_SOLDERS[filter_opt]
         commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]
-        return GetLargestAccounts(commitment=commitment_to_use, filter_=filter_to_use)
+        # getLargestAccounts takes a single config object. solders' GetLargestAccounts sends the filter
+        # as a second param instead, which the node rejects, so the filter goes into the config here.
+        config = RpcLargestAccountsConfig(commitment=commitment_to_use, filter=filter_to_use)
+        return JsonRpcRequest(id=0, method="getLargestAccounts", params=[json.loads(config.to_json())])
 
     def _get_leader_schedule_body(self, slot: int | None, commitment: Commitment | None) -> GetLeaderSchedule:
         commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]

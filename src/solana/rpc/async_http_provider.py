@@ -10,7 +10,6 @@ from typing import Any, TypeVar
 import httpx2
 from aiolimiter import AsyncLimiter
 from httpx2._config import DEFAULT_LIMITS
-from solders.rpc.requests import Body
 from solders.rpc.responses import RPCError, RPCResult
 
 from ..exceptions import SolanaRpcException, handle_async_exceptions
@@ -103,7 +102,7 @@ class AsyncHTTPProvider:
         return f"Async HTTP RPC connection {self.endpoint_uri}"
 
     @handle_async_exceptions(SolanaRpcException, httpx2.HTTPError)
-    async def make_request(self, body: Body, parser: type[T]) -> T:
+    async def make_request(self, body: JsonRpcRequestSerializer, parser: type[T]) -> T:
         """Make an async HTTP request to an http rpc endpoint."""
         raw = await self.make_request_unparsed(body)
         return _parse_raw(raw, parser=parser)
