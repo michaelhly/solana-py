@@ -16,6 +16,10 @@
 - `SolanaWsClient` kept the connection open when a `*_subscribe()` or `unsubscribe()` call was cancelled, or its `asyncio.timeout` expired, while `send()` waited for a full write buffer to drain. websockets has already written the request by then, so the server could create a subscription whose ID the client never learned and whose notifications it kept delivering. As documented for requests already on the wire, the client now tears down the connection.
 - `signature_subscribe()` closed the connection with `SerdeJSONError` when the transaction failed with a program error, dropping every other subscription on it. solders can't parse the `{"Custom": <code>}` instruction error the node sends in that `signatureNotification`, so the client now reads the error itself and delivers the `SignatureNotification`, with `err` set as in `get_signature_statuses()`.
 
+### Changed
+
+- **BREAKING**: Replace `spl.memo` with `solana.spl.memo`, modelled after the Codama-generated Rust/TS clients. `create_memo(MemoParams)` becomes `add_memo(AddMemoParams)` and `decode_create_memo()` becomes `parse_add_memo()`. `memo` is now a `str` instead of `bytes`, `signer` becomes `signers`, and signers are read-only instead of writable. `parse_add_memo()` returns `ParsedAddMemoInstruction(program_id, data=AddMemoInstructionData(memo), signers)`. `program_id` defaults to the Memo v4 program (`MEMO_V4_PROGRAM_ID`); the previous default is `MEMO_V3_PROGRAM_ID`, which is wire-compatible. `spl.memo.constants` is replaced by `solana.spl.memo.programs`.
+
 ## [0.42.0] - 2026-11-10
 
 ### Added
