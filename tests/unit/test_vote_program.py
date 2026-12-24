@@ -2,6 +2,7 @@
 
 import base64
 
+import pytest
 from solders.hash import Hash
 from solders.keypair import Keypair
 from solders.message import MessageV0
@@ -132,3 +133,26 @@ def test_withdraw_from_vote_account_withdrawer_is_readonly_signer():
         recent_blockhash=Hash.default(),
     )
     assert not msg.is_maybe_writable(msg.account_keys.index(withdrawer))
+
+
+@pytest.mark.parametrize(
+    ("lamports", "expected_data"),
+    [
+        (0, bytes.fromhex("030000000000000000000000")),
+        (1, bytes.fromhex("030000000100000000000000")),
+        (2_000_000_000, bytes.fromhex("030000000094357700000000")),
+        (2**64 - 1, bytes.fromhex("03000000ffffffffffffffff")),
+    ],
+)
+def test_withdraw_from_vote_account_data_layout(lamports, expected_data):
+    """Instruction data is the u32 discriminator 3 followed by u64 lamports, both little-endian."""
+    pubkey = Pubkey.default()
+    params = models.WithdrawFromVoteAccountParams(
+        vote_account_from_pubkey=pubkey,
+        to_pubkey=pubkey,
+        withdrawer=pubkey,
+        lamports=lamports,
+    )
+    ix = vp.withdraw_from_vote_account(params)
+
+    assert bytes(ix.data) == expected_data
