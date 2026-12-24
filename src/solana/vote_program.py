@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import struct
+
 from solders.instruction import AccountMeta, Instruction
 
 from solana import models
 from solana.constants import VOTE_PROGRAM_ID
-from solana._layouts.vote_instructions import VOTE_INSTRUCTIONS_LAYOUT, InstructionType
+
+# VoteInstruction::WithdrawFromVoteAccount discriminator (u32, little-endian),
+# followed by the lamports amount (u64, little-endian).
+_WITHDRAW_FROM_VOTE_ACCOUNT_DISCRIMINATOR = 3
 
 
 def withdraw_from_vote_account(
@@ -34,12 +39,7 @@ def withdraw_from_vote_account(
     Returns:
         The generated instruction.
     """
-    data = VOTE_INSTRUCTIONS_LAYOUT.build(
-        {
-            "instruction_type": InstructionType.WITHDRAW_FROM_VOTE_ACCOUNT,
-            "args": {"lamports": params.lamports},
-        }
-    )
+    data = struct.pack("<IQ", _WITHDRAW_FROM_VOTE_ACCOUNT_DISCRIMINATOR, params.lamports)
 
     return Instruction(
         accounts=[
