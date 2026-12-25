@@ -29,7 +29,7 @@ def __parse_and_validate_instruction(
     instruction: Instruction,
     expected_keys: int,
     expected_type: InstructionType,
-) -> Any:  # Returns a Construct container.
+) -> Any:  # Returns the parsed layout object.
     validate_instruction_keys(instruction, expected_keys)
     data = INSTRUCTIONS_LAYOUT.parse(instruction.data)
     validate_instruction_type(data, expected_type)

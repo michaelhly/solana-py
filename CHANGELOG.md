@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `construct-typing` is no longer a dependency. The SPL token layouts in `spl.token._layouts` are now serialized with the standard library `struct` module, keeping the same `parse`/`build` interface and wire format; invalid or truncated data now raises `ValueError`/`struct.error` instead of `construct` exceptions.
+
 ### Fixed
 
 - `is_connected()` raised instead of returning `False`. Since the switch to the `getHealth` RPC method in 0.35.1 an unhealthy node, which answers with a `-32005` error, raised `RPCException`, and a node that can't be reached raised `SolanaRpcException`, so the method could only return `True`. Both cases return `False` again.

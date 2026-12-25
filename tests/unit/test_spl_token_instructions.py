@@ -13,6 +13,7 @@ from spl.token.constants import (
     WRAPPED_SOL_MINT,
     ASSOCIATED_TOKEN_PROGRAM_ID,
 )
+from spl.token._layouts import ACCOUNT_LAYOUT, INSTRUCTIONS_LAYOUT, MINT_LAYOUT, MULTISIG_LAYOUT
 from spl.token.instructions import get_associated_token_address
 
 
@@ -855,3 +856,147 @@ def test_create_associated_token_account_rejects_invalid_token_program_id(stubbe
             mint=mint,
             token_program_id=invalid_program_id,
         )
+
+
+@pytest.mark.parametrize(
+    ("values", "expected_hex"),
+    [
+        # InitializeMint with/without freeze authority (option byte controls
+        # whether the trailing pubkey is present at all).
+        (
+            {
+                "instruction_type": 0,
+                "args": {
+                    "decimals": 0,
+                    "mint_authority": bytes(range(32)),
+                    "freeze_authority_option": 0,
+                    "freeze_authority": bytes(range(32, 64)),
+                },
+            },
+            "0000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00",
+        ),
+        (
+            {
+                "instruction_type": 0,
+                "args": {
+                    "decimals": 255,
+                    "mint_authority": bytes(range(32)),
+                    "freeze_authority_option": 1,
+                    "freeze_authority": bytes(range(32, 64)),
+                },
+            },
+            "00ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f01"
+            "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        ),
+        ({"instruction_type": 3, "args": {"amount": 2**64 - 1}}, "03ffffffffffffffff"),
+        ({"instruction_type": 12, "args": {"amount": 2**64 - 1, "decimals": 255}}, "0cffffffffffffffffff"),
+        ({"instruction_type": 24, "args": {"ui_amount": b"1.500000"}}, "18312e353030303030"),
+        # Transfer-fee extension: nested option pubkeys, u16 basis points, u64 max fee.
+        (
+            {
+                "instruction_type": 26,
+                "args": {
+                    "transfer_fee_instruction_type": 0,
+                    "args": {
+                        "transfer_fee_config_authority": {"option": 0, "pubkey": None},
+                        "withdraw_withheld_authority": {"option": 0, "pubkey": None},
+                        "transfer_fee_basis_points": 0,
+                        "maximum_fee": 0,
+                    },
+                },
+            },
+            "1a00000000000000000000000000",
+        ),
+        (
+            {
+                "instruction_type": 26,
+                "args": {
+                    "transfer_fee_instruction_type": 0,
+                    "args": {
+                        "transfer_fee_config_authority": {"option": 1, "pubkey": bytes(range(32))},
+                        "withdraw_withheld_authority": {"option": 1, "pubkey": bytes(range(32, 64))},
+                        "transfer_fee_basis_points": 65535,
+                        "maximum_fee": 2**64 - 1,
+                    },
+                },
+            },
+            "1a0001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f01"
+            "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3fffffffffffffffffffff",
+        ),
+        (
+            {"instruction_type": 26, "args": {"transfer_fee_instruction_type": 3, "args": {"num_token_accounts": 255}}},
+            "1a03ff",
+        ),
+    ],
+)
+def test_instructions_layout_golden_bytes(values, expected_hex):
+    """Pin the instruction wire format previously produced by construct."""
+    data = INSTRUCTIONS_LAYOUT.build(values)
+    assert data.hex() == expected_hex
+    parsed = INSTRUCTIONS_LAYOUT.parse(data)
+    assert parsed.instruction_type == values["instruction_type"]
+    # Trailing bytes are ignored, as they were by construct.
+    assert INSTRUCTIONS_LAYOUT.parse(data + b"\xde\xad").instruction_type == values["instruction_type"]
+
+
+def test_account_layouts_golden_bytes():
+    """Pin mint/account/multisig account layouts and their parsed fields."""
+    assert (MINT_LAYOUT.sizeof(), ACCOUNT_LAYOUT.sizeof(), MULTISIG_LAYOUT.sizeof()) == (82, 165, 355)
+
+    mint = MINT_LAYOUT.build(
+        {
+            "mint_authority_option": 1,
+            "mint_authority": bytes(range(32)),
+            "supply": 2**64 - 1,
+            "decimals": 255,
+            "is_initialized": 1,
+            "freeze_authority_option": 0,
+            "freeze_authority": bytes(range(32, 64)),
+        }
+    )
+    assert mint.hex() == (
+        "01000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fffffffff"
+        "ffffffffff0100000000202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+    )
+    parsed_mint = MINT_LAYOUT.parse(mint + b"\x01\x02\x03")  # trailing extension bytes ignored
+    assert parsed_mint.supply == 2**64 - 1
+    assert parsed_mint.decimals == 255
+    assert parsed_mint.mint_authority == bytes(range(32))
+
+    account = ACCOUNT_LAYOUT.build(
+        {
+            "mint": bytes(range(32)),
+            "owner": bytes(range(32, 64)),
+            "amount": 2**64 - 1,
+            "delegate_option": 1,
+            "delegate": bytes(range(32)),
+            "state": 2,
+            "is_native_option": 1,
+            "is_native": 2039280,
+            "delegated_amount": 1,
+            "close_authority_option": 0,
+            "close_authority": bytes(range(32, 64)),
+        }
+    )
+    parsed_account = ACCOUNT_LAYOUT.parse(account)
+    assert parsed_account.amount == 2**64 - 1
+    assert parsed_account.state == 2
+    assert parsed_account.is_native == 2039280
+    assert parsed_account.owner == bytes(range(32, 64))
+
+    multisig = MULTISIG_LAYOUT.build(
+        {"m": 2, "n": 11, "is_initialized": 1, **{f"signer{i}": bytes([i] * 32) for i in range(1, 12)}}
+    )
+    parsed_multisig = MULTISIG_LAYOUT.parse(multisig)
+    assert (parsed_multisig.m, parsed_multisig.n, parsed_multisig.signer11) == (2, 11, bytes([11] * 32))
+
+
+def test_layout_parse_rejects_truncated_data_and_keeps_unknown_types():
+    """Truncated data raises; unknown discriminators parse with no args."""
+    with pytest.raises(ValueError, match="cannot parse"):
+        MINT_LAYOUT.parse(bytes(81))
+    with pytest.raises(ValueError, match="cannot parse"):
+        INSTRUCTIONS_LAYOUT.parse(bytes([3, 1]))
+    unknown = INSTRUCTIONS_LAYOUT.parse(bytes([25, 1, 2, 3]))
+    assert unknown.instruction_type == 25
+    assert unknown.args is None
