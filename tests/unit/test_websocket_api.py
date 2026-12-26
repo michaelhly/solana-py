@@ -655,6 +655,39 @@ async def test_close_before_connect_refuses_to_open_a_socket(monkeypatch):
     assert opened == []
 
 
+async def test_close_during_handshake_releases_late_socket(monkeypatch):
+    """Closing during the handshake must not leave the eventual socket open."""
+    started = asyncio.Event()
+    finish = asyncio.Event()
+    close_calls = []
+
+    class _TrackingWebSocket(_FakeWebSocket):
+        async def close(self, *args) -> None:
+            close_calls.append(args)
+            await super().close(*args)
+
+    fake_ws = _TrackingWebSocket()
+
+    async def delayed_connect(uri, **kwargs):
+        started.set()
+        await finish.wait()
+        return fake_ws
+
+    monkeypatch.setattr("solana.rpc.websocket_api.ws_connect", delayed_connect)
+    client = SolanaWsClient()
+    connecting = asyncio.create_task(client.connect())
+    await started.wait()
+    await client.close(CloseCode.GOING_AWAY, "shutdown")
+    finish.set()
+
+    with pytest.raises(ConnectionClosedOK):
+        await connecting
+    assert fake_ws.closed
+    assert close_calls == [(CloseCode.GOING_AWAY, "shutdown")]
+    assert client.connection_state is ConnectionState.CLOSED
+    assert client._reader_task is None
+
+
 async def test_failed_handshake_leaves_the_client_retryable(monkeypatch):
     """A handshake that never produced a socket owns nothing, so retrying is not reuse."""
     attempts = []
