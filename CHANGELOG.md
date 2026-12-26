@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- `confirm_transaction()` reported a transaction that landed but failed on-chain as confirmed, because it only checked the confirmation status and never the status `err`. `send_transaction()` and `send_raw_transaction()` with `TxOpts(skip_confirmation=False)` therefore returned normally for a failed transaction. Confirmation now raises the new `TransactionFailedError`, with the on-chain error on its `err` attribute, once the target commitment is reached; a failed transaction is also reported as failed instead of expired or unconfirmed when polling ends first.
 - `is_connected()` raised instead of returning `False`. Since the switch to the `getHealth` RPC method in 0.35.1 an unhealthy node, which answers with a `-32005` error, raised `RPCException`, and a node that can't be reached raised `SolanaRpcException`, so the method could only return `True`. Both cases return `False` again.
 - `AsyncHTTPProvider` now merges custom headers case-insensitively, so a lowercase or uppercase `content-type` replaces the default instead of sending duplicate headers.
 - `AsyncClient` and `AsyncHTTPProvider` with a `rate_limit` below 1, such as `0.5` for one request every two seconds, raised `ValueError` from aiolimiter on every request, because the limiter's bucket held less than one request. Such limits now allow one request per `1 / rate_limit` seconds.
