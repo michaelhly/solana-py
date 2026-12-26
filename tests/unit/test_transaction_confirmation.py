@@ -11,7 +11,11 @@ from solders.transaction_status import TransactionConfirmationStatus
 
 from solana.rpc.async_api import AsyncClient
 from solana.rpc.commitment import Confirmed, Finalized, Processed
-from solana.rpc.core import TransactionExpiredBlockheightExceededError, UnconfirmedTxError
+from solana.rpc.core import (
+    TransactionExpiredBlockheightExceededError,
+    TransactionFailedError,
+    UnconfirmedTxError,
+)
 from solana.rpc.models import TxOpts
 
 
@@ -38,17 +42,20 @@ def clock(monkeypatch):
     return simulated
 
 
-def _status_result(confirmation_status):
+def _status_result(confirmation_status, err=None):
     status = None
     if confirmation_status is not None:
         status = {
             "slot": 123,
             "confirmations": {"processed": 0, "confirmed": 1, "finalized": None}[confirmation_status],
-            "err": None,
-            "status": {"Ok": None},
+            "err": err,
+            "status": {"Err": err} if err is not None else {"Ok": None},
             "confirmationStatus": confirmation_status,
         }
     return {"context": {"slot": 123}, "value": [status]}
+
+
+_INSTRUCTION_ERROR = {"InstructionError": [0, {"Custom": 1}]}
 
 
 def _mock_rpc(monkeypatch, replies):
@@ -219,3 +226,66 @@ async def test_confirm_transaction_times_out_without_reaching_target(monkeypatch
 
     assert post.await_count == 2
     assert clock.now == 90
+
+
+async def test_confirm_transaction_raises_when_transaction_failed(monkeypatch):
+    post = _mock_rpc(
+        monkeypatch,
+        [("getSignatureStatuses", _status_result("confirmed", err=_INSTRUCTION_ERROR))],
+    )
+
+    async with AsyncClient("http://rpc.invalid", commitment=Confirmed) as client:
+        with pytest.raises(TransactionFailedError) as exc_info:
+            await client.confirm_transaction(Signature.default())
+
+    assert exc_info.value.err is not None
+    assert post.await_count == 1
+
+
+async def test_confirm_transaction_waits_for_target_commitment_before_reporting_failure(monkeypatch):
+    post = _mock_rpc(
+        monkeypatch,
+        [
+            ("getSignatureStatuses", _status_result("processed", err=_INSTRUCTION_ERROR)),
+            ("getSignatureStatuses", _status_result("confirmed", err=_INSTRUCTION_ERROR)),
+        ],
+    )
+
+    async with AsyncClient("http://rpc.invalid", commitment=Confirmed) as client:
+        with pytest.raises(TransactionFailedError):
+            await client.confirm_transaction(Signature.default())
+
+    assert post.await_count == 2
+
+
+async def test_send_raw_transaction_raises_when_transaction_failed(monkeypatch):
+    signature = Signature.default()
+    post = _mock_rpc(
+        monkeypatch,
+        [
+            ("sendTransaction", str(signature)),
+            ("getSignatureStatuses", _status_result("confirmed", err=_INSTRUCTION_ERROR)),
+        ],
+    )
+
+    async with AsyncClient("http://rpc.invalid", commitment=Confirmed) as client:
+        with pytest.raises(TransactionFailedError):
+            await client.send_raw_transaction(b"synthetic payload", opts=TxOpts(skip_confirmation=False))
+
+    assert post.await_count == 2
+
+
+async def test_confirm_transaction_reports_failure_instead_of_expiry(monkeypatch):
+    post = _mock_rpc(
+        monkeypatch,
+        [
+            ("getBlockHeight", 101),
+            ("getSignatureStatuses", _status_result("processed", err=_INSTRUCTION_ERROR)),
+        ],
+    )
+
+    async with AsyncClient("http://rpc.invalid", commitment=Confirmed) as client:
+        with pytest.raises(TransactionFailedError):
+            await client.confirm_transaction(Signature.default(), last_valid_block_height=100)
+
+    assert post.await_count == 2

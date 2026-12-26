@@ -135,6 +135,19 @@ class TransactionExpiredBlockheightExceededError(Exception):
     """Raise when confirming an expired transaction that exceeded the blockheight."""
 
 
+class TransactionFailedError(Exception):
+    """Raise when confirming a transaction that landed but failed on-chain.
+
+    The transaction error reported by ``getSignatureStatuses`` is available
+    as the ``err`` attribute.
+    """
+
+    def __init__(self, tx_sig: Signature, err: object) -> None:
+        """Init with the failed transaction's signature and on-chain error."""
+        self.err = err
+        super().__init__(f"Transaction {tx_sig} failed: {err}")
+
+
 class _ClientCore:
     _comm_key = "commitment"
     _encoding_key = "encoding"

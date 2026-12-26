@@ -82,6 +82,7 @@ from .core import (
     _COMMITMENT_TO_SOLDERS,
     RPCException,
     TransactionExpiredBlockheightExceededError,
+    TransactionFailedError,
     UnconfirmedTxError,
     _ClientCore,
 )
@@ -1308,6 +1309,9 @@ class AsyncClient(_ClientCore):
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
             sleep_seconds: The number of seconds to sleep when polling the signature status.
             last_valid_block_height: The block height by which the transaction would become invalid.
+
+        Raises:
+            TransactionFailedError: The transaction landed but failed on-chain.
         """
         commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]
         commitment_rank = int(commitment_to_use)
@@ -1320,27 +1324,40 @@ class AsyncClient(_ClientCore):
                 and int(status.confirmation_status) >= commitment_rank
             )
 
+        def raise_if_failed(resp: GetSignatureStatusesResp) -> None:
+            # A status with an error means the transaction landed and failed;
+            # it must not be reported as confirmed, expired or unconfirmed.
+            status = resp.value[0]
+            if status is not None and status.err is not None:
+                raise TransactionFailedError(tx_sig, status.err)
+
         if last_valid_block_height:
             current_blockheight = (await self.get_block_height(commitment)).value
             while current_blockheight <= last_valid_block_height:
                 resp = await self.get_signature_statuses([tx_sig])
                 if reached_commitment(resp):
+                    raise_if_failed(resp)
                     break
                 current_blockheight = (await self.get_block_height(commitment)).value
                 await asyncio.sleep(sleep_seconds)
             else:
                 # The transaction may have landed between the last status poll and the block height check.
                 resp = await self.get_signature_statuses([tx_sig])
+                raise_if_failed(resp)
                 if not reached_commitment(resp):
                     raise TransactionExpiredBlockheightExceededError(f"{tx_sig} has expired: block height exceeded")
             return resp
         else:
             timeout = time() + 90
+            resp = None
             while time() < timeout:
                 resp = await self.get_signature_statuses([tx_sig])
                 if reached_commitment(resp):
+                    raise_if_failed(resp)
                     break
                 await asyncio.sleep(sleep_seconds)
             else:
+                if resp is not None:
+                    raise_if_failed(resp)
                 raise UnconfirmedTxError(f"Unable to confirm transaction {tx_sig}")
             return resp
