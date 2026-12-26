@@ -20,6 +20,7 @@
 - `get_largest_accounts()` with `filter_opt` always failed with `Invalid params: Expected from 0 to 1 parameters.`, because solders' `GetLargestAccounts` sent the filter as a second param. `getLargestAccounts` takes a single config object, so the filter now goes into it next to the commitment.
 - `SolanaWsClient` kept the connection open when a `*_subscribe()` or `unsubscribe()` call was cancelled, or its `asyncio.timeout` expired, while `send()` waited for a full write buffer to drain. websockets has already written the request by then, so the server could create a subscription whose ID the client never learned and whose notifications it kept delivering. As documented for requests already on the wire, the client now tears down the connection.
 - `signature_subscribe()` closed the connection with `SerdeJSONError` when the transaction failed with a program error, dropping every other subscription on it. solders can't parse the `{"Custom": <code>}` instruction error the node sends in that `signatureNotification`, so the client now reads the error itself and delivers the `SignatureNotification`, with `err` set as in `get_signature_statuses()`.
+- RPC errors `-32002`, `-32005` and `-32016` raised `PanicException`, which `except Exception` doesn't catch, when the server left out the optional `data` or sent a layout solders doesn't know, such as a transaction error added after the solders release. They now raise `RPCException` with the code, message and data.
 
 ## [0.42.0] - 2026-11-10
 
