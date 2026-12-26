@@ -328,6 +328,14 @@ class SolanaWsClient:
             # Pinned before the first loop-bound resource exists, so every task and future shares one loop.
             loop = self._loop = asyncio.get_running_loop()
             self._ws = await ws_connect(self._uri, **self._connect_kwargs)
+            # close() may have abandoned the client while the handshake was pending.
+            # It had no socket to release then, so release the newly acquired one here.
+            if (closed_exc := self._closed_exc) is not None:
+                if isinstance(closed_exc, ConnectionClosed) and closed_exc.sent is not None:
+                    await self.close(closed_exc.sent.code, closed_exc.sent.reason)
+                else:
+                    await self.close()
+                raise closed_exc
             self._reader_task = loop.create_task(self._read_loop(), name="solana-ws-reader")
             return self
 
