@@ -10,17 +10,24 @@ from typing import Any, TypeVar
 import httpx2
 from aiolimiter import AsyncLimiter
 from httpx2._config import DEFAULT_LIMITS
-from solders.rpc.responses import RPCError, RPCResult
+from solders.rpc.errors import MinContextSlotNotReached, NodeUnhealthy
+from solders.rpc.responses import RPCError, RPCResult, RpcSimulateTransactionResult
 
 from ..exceptions import SolanaRpcException, handle_async_exceptions
 from .core import RPCException
-from .jsonrpc import JsonRpcErrorObject, JsonRpcRequestSerializer
+from .jsonrpc import JsonRpcErrorCode, JsonRpcErrorObject, JsonRpcRequestSerializer
 from .types import URI
 
 T = TypeVar("T", bound=RPCResult)
 
 DEFAULT_MAX_TRANSPORT_RETRIES = 1
 _RETRYABLE_TRANSPORT_EXCEPTIONS = (httpx2.TransportError,)
+# The errors solders gives typed ``data``, with the type it expects there.
+_TYPED_ERROR_DATA: dict[int, Any] = {
+    JsonRpcErrorCode.SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE: RpcSimulateTransactionResult,
+    JsonRpcErrorCode.SERVER_ERROR_NODE_UNHEALTHY: NodeUnhealthy,
+    JsonRpcErrorCode.SERVER_ERROR_MIN_CONTEXT_SLOT_NOT_REACHED: MinContextSlotNotReached,
+}
 
 
 def get_default_endpoint() -> URI:
@@ -151,7 +158,31 @@ class AsyncHTTPProvider:
         await self.session.aclose()
 
 
+def _error_with_unreadable_data(raw: str) -> JsonRpcErrorObject | None:
+    """Return the error in *raw* if solders can't read its ``data``.
+
+    ``data`` is optional in JSON-RPC, but solders panics on these errors when it is missing or
+    has a layout it doesn't know, and a panic is not an ``Exception``.
+    """
+    if '"error"' not in raw:
+        return None
+    try:
+        error = json.loads(raw)["error"]
+        data_type = _TYPED_ERROR_DATA.get(error["code"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    if data_type is None:
+        return None
+    try:
+        data_type.from_json(json.dumps(error.get("data")))
+    except ValueError:
+        return JsonRpcErrorObject.model_validate(error)
+    return None
+
+
 def _parse_raw(raw: str, parser: type[T]) -> T:
+    if (error := _error_with_unreadable_data(raw)) is not None:
+        raise RPCException(error)
     parsed = parser.from_json(raw)  # type: ignore
     if isinstance(parsed, RPCError.__args__):  # type: ignore # TODO: drop py37 and use typing.get_args
         raise RPCException(parsed)

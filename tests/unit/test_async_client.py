@@ -20,6 +20,11 @@ from solders.rpc.config import (
     RpcSignaturesForAddressConfig,
     RpcTokenAccountsFilterProgramId,
 )
+from solders.rpc.errors import (
+    MinContextSlotNotReachedMessage,
+    NodeUnhealthyMessage,
+    SendTransactionPreflightFailureMessage,
+)
 from solders.rpc.filter import Memcmp
 from solders.rpc.requests import (
     GetAccountInfo,
@@ -365,6 +370,56 @@ async def test_rpc_error_code_without_a_solders_type_raises(unit_test_http_clien
             await unit_test_http_client_async.get_signatures_for_address(SYSTEM_PROGRAM_ID, before=Signature.default())
     assert exc_info.value.args[0].code == -32020
     assert exc_info.value.args[0].message == "Transaction 1111 not found"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        {"code": -32002, "message": "Transaction verification failed"},
+        {"code": -32002, "message": "Transaction simulation failed", "data": None},
+        {"code": -32002, "message": "Transaction simulation failed", "data": {"err": "NotInSolders", "logs": []}},
+        {"code": -32005, "message": "Node is unhealthy"},
+        {"code": -32016, "message": "Minimum context slot has not been reached"},
+        {"code": -32016, "message": "Minimum context slot has not been reached", "data": {}},
+    ],
+)
+async def test_rpc_error_with_data_solders_cannot_read_raises(unit_test_http_client_async, error):
+    """Errors that make solders panic, which is not an Exception, still raise RPCException."""
+    raw = json.dumps({"jsonrpc": "2.0", "error": error, "id": 0})
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        with pytest.raises(RPCException) as exc_info:
+            await unit_test_http_client_async.send_raw_transaction(b"")
+    assert exc_info.value.args[0] == JsonRpcErrorObject(**error)
+
+
+@pytest.mark.parametrize(
+    ("error", "error_type"),
+    [
+        (
+            {"code": -32002, "message": "x", "data": {"err": "BlockhashNotFound", "logs": []}},
+            SendTransactionPreflightFailureMessage,
+        ),
+        ({"code": -32005, "message": "x", "data": {"numSlotsBehind": 42}}, NodeUnhealthyMessage),
+        ({"code": -32016, "message": "x", "data": {"contextSlot": 1}}, MinContextSlotNotReachedMessage),
+    ],
+)
+async def test_rpc_error_with_data_keeps_its_solders_type(unit_test_http_client_async, error, error_type):
+    """Errors solders can read still reach the caller as solders types."""
+    raw = json.dumps({"jsonrpc": "2.0", "error": error, "id": 0})
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        with pytest.raises(RPCException) as exc_info:
+            await unit_test_http_client_async.get_epoch_info()
+    assert isinstance(exc_info.value.args[0], error_type)
+
+
+async def test_is_connected_returns_false_for_unhealthy_node_without_data(unit_test_http_client_async):
+    """An unhealthy node may leave out the optional error data."""
+    raw = '{"jsonrpc":"2.0","error":{"code":-32005,"message":"Node is unhealthy"},"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        assert await unit_test_http_client_async.is_connected() is False
 
 
 async def test_send_rpc_request_success(unit_test_http_client_async):
