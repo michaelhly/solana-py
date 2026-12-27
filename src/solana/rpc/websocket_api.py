@@ -299,6 +299,8 @@ class SolanaWsClient:
         """Create a client; the WebSocket is opened by :meth:`connect`."""
         self._uri = uri
         self._connect_kwargs = dict(kwargs)
+        # websockets defaults to 1 MiB, but accounts reach 14 MB in base64; the Rust client's message limit is 64 MiB.
+        self._connect_kwargs.setdefault("max_size", 64 * 1024 * 1024)
         self._connect_kwargs["close_timeout"] = _positive_timeout(kwargs.get("close_timeout", 10.0), "close_timeout")
         self._ws: ClientConnection | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
