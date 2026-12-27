@@ -1,6 +1,7 @@
 """Unit tests for the websocket client lifecycle and typed API."""
 
 import asyncio
+import base64
 import itertools
 import json
 from typing import cast
@@ -10,6 +11,7 @@ from solders.pubkey import Pubkey
 from solders.rpc.config import RpcBlockSubscribeFilterMentions, RpcTransactionLogsFilterMentions
 from solders.rpc.requests import LogsUnsubscribe
 from solders.rpc.responses import (
+    AccountNotification,
     Notification,
     SlotNotification,
     SignatureNotification,
@@ -23,6 +25,7 @@ from solders.transaction_status import (
     TransactionErrorFieldless,
     TransactionErrorInstructionError,
 )
+from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosedOK, ProtocolError
 from websockets.frames import Close, CloseCode
 
@@ -612,6 +615,35 @@ async def test_failed_signature_notification_is_delivered(monkeypatch, err, expe
     assert subscription.subscription_id not in client._subscriptions
     assert client.connection_state is ConnectionState.OPEN
     await client.close()
+
+
+async def test_largest_account_notification_is_delivered():
+    """A 10 MiB account, the largest Solana allows, is a 14 MB message in base64 and must not end the connection."""
+    size = 10 * 1024 * 1024
+
+    async def handler(server_ws):
+        request = json.loads(await server_ws.recv())
+        await server_ws.send('{"jsonrpc":"2.0","result":1,"id":%d}' % request["id"])
+        await server_ws.send(
+            '{"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":1},'
+            '"value":{"data":["%s","base64"],"executable":false,"lamports":1,"owner":"%s","rentEpoch":0,"space":%d}},'
+            '"subscription":1}}' % (base64.b64encode(bytes(size)).decode(), Pubkey.default(), size)
+        )
+        await server_ws.wait_closed()
+
+    # A real server, because a fake websocket has no message size limit. Like Agave, it doesn't compress.
+    async with serve(handler, "127.0.0.1", 0, compression=None) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with SolanaWsClient(f"ws://127.0.0.1:{port}") as client:
+            await client.account_subscribe(pubkey=Pubkey.default())
+            notification = cast(AccountNotification, await client.recv())
+            assert len(notification.result.value.data) == size
+            assert client.connection_state is ConnectionState.OPEN
+
+
+def test_max_size_none_is_kept():
+    """``None`` turns the message size limit off, so it must not be read as unset."""
+    assert SolanaWsClient(max_size=None)._connect_kwargs["max_size"] is None
 
 
 async def test_response_after_timeout_is_ignored():
