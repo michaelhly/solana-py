@@ -333,7 +333,7 @@ async def test_recv_preserves_notification_order():
 
 async def test_signature_notification_removes_subscription():
     client = SolanaWsClient()
-    client._subscriptions[42] = Subscription(42, SubscriptionKind.SIGNATURE)
+    client._subscriptions[42] = [Subscription(42, SubscriptionKind.SIGNATURE)]
     notification = _notification(
         '{"jsonrpc":"2.0","method":"signatureNotification","params":'
         '{"result":{"context":{"slot":1},"value":{"err":null}},"subscription":42}}'
@@ -419,14 +419,20 @@ async def test_duplicate_response_is_ignored(monkeypatch):
 
 
 class _Unsubscribing(_FakeWebSocket):
-    """Answers subscribes with an id and unsubscribes with the configured boolean."""
+    """Answers subscribes with an id and unsubscribes with the configured boolean.
+
+    Every subscribe gets id 1, like a node deduplicating identical parameters
+    on one connection into a single server subscription.
+    """
 
     def __init__(self, unsubscribe_result: str = "true") -> None:
         super().__init__()
         self._unsubscribe_result = unsubscribe_result
+        self.sent: list[str] = []
 
     async def send(self, request: str) -> None:
         req = json.loads(request)
+        self.sent.append(req["method"])
         result = "1" if req["method"].endswith("Subscribe") else self._unsubscribe_result
         await self._messages.put(f'{{"jsonrpc":"2.0","result":{result},"id":{req["id"]}}}')
 
@@ -434,7 +440,7 @@ class _Unsubscribing(_FakeWebSocket):
 async def test_unsubscribe_releases_the_handle(monkeypatch):
     client = await _connected(monkeypatch, _Unsubscribing())
     subscription = await client.slot_subscribe()
-    assert client._subscriptions == {1: subscription}
+    assert client._subscriptions == {1: [subscription]}
 
     await client.unsubscribe(subscription)
 
@@ -449,7 +455,54 @@ async def test_unsubscribe_reports_server_refusal(monkeypatch):
     with pytest.raises(UnsubscribeError):
         await client.unsubscribe(subscription)
 
-    assert client._subscriptions == {1: subscription}
+    assert client._subscriptions == {1: [subscription]}
+    await client.close()
+
+
+async def test_duplicate_subscribe_shares_one_server_subscription(monkeypatch):
+    """Identical subscribes get the same server id; both handles stay live.
+
+    The node deduplicates them, so releasing one handle must not cancel the
+    shared subscription the other handle still relies on, and must not fail
+    with "no longer active" for a handle that was never unsubscribed.
+    """
+    fake_ws = _Unsubscribing()
+    client = await _connected(monkeypatch, fake_ws)
+    first = await client.slot_subscribe()
+    second = await client.slot_subscribe()
+    assert first.subscription_id == second.subscription_id == 1
+    assert first is not second
+
+    await client.unsubscribe(first)
+
+    # No server unsubscribe yet: the second handle still owns the subscription.
+    assert fake_ws.sent == ["slotSubscribe", "slotSubscribe"]
+    assert client._subscriptions == {1: [second]}
+    with pytest.raises(ValueError, match="no longer active"):
+        await client.unsubscribe(first)
+
+    await client.unsubscribe(second)
+
+    assert fake_ws.sent == ["slotSubscribe", "slotSubscribe", "slotUnsubscribe"]
+    assert client._subscriptions == {}
+    await client.close()
+
+
+async def test_duplicate_signature_subscribe_ends_with_its_notification(monkeypatch):
+    """The one-shot signature notification releases every handle sharing the id."""
+    fake_ws = _Unsubscribing()
+    client = await _connected(monkeypatch, fake_ws)
+    first = await client.signature_subscribe(signature=Signature.default())
+    second = await client.signature_subscribe(signature=Signature.default())
+    assert client._subscriptions == {1: [first, second]}
+
+    notification = _notification(
+        '{"jsonrpc":"2.0","method":"signatureNotification","params":'
+        '{"result":{"context":{"slot":1},"value":{"err":null}},"subscription":1}}'
+    )
+    client._dispatch_notification(notification)
+
+    assert client._subscriptions == {}
     await client.close()
 
 
