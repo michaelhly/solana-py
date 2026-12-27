@@ -121,7 +121,10 @@ class Subscription:
     """A server-confirmed subscription owned by one physical connection.
 
     Handles are created by subscribe helpers. Copying or reconstructing a handle
-    doesn't grant ownership; unsubscribe checks its object identity.
+    doesn't grant ownership; unsubscribe checks its object identity. Subscribing
+    twice with identical parameters returns two handles sharing one server
+    subscription id, because the node deduplicates them; the shared subscription
+    is cancelled only when its last handle is unsubscribed.
     """
 
     subscription_id: int
@@ -311,7 +314,9 @@ class SolanaWsClient:
         self._connect_lock = asyncio.Lock()
         self._pending_requests: dict[int, _PendingRequest[Any]] = {}
         self._request_counter = itertools.count(1)
-        self._subscriptions: dict[int, Subscription] = {}
+        # Handles per server subscription id: identical subscribes share one id,
+        # so each id can own several handles, told apart by identity.
+        self._subscriptions: dict[int, list[Subscription]] = {}
         self._unsubscribing: set[int] = set()
         self._send_lock = asyncio.Lock()
         self._closed_exc: BaseException | None = None
@@ -571,11 +576,17 @@ class SolanaWsClient:
 
     def _register_subscription(self, kind: SubscriptionKind, subscription_id: int) -> Subscription:
         subscription = Subscription(subscription_id, kind)
-        self._subscriptions[subscription_id] = subscription
+        self._subscriptions.setdefault(subscription_id, []).append(subscription)
         return subscription
 
-    def _remove_subscription(self, subscription_id: int) -> None:
-        self._subscriptions.pop(subscription_id, None)
+    def _remove_subscription(self, subscription: Subscription) -> None:
+        handles = self._subscriptions.get(subscription.subscription_id, [])
+        for index, handle in enumerate(handles):
+            if handle is subscription:
+                del handles[index]
+                break
+        if not handles:
+            self._subscriptions.pop(subscription.subscription_id, None)
 
     def _unsubscribe_request(self, subscription: Subscription) -> JsonRpcRequestSerializer:
         """Build the JSON-RPC request that cancels a subscription."""
@@ -586,13 +597,19 @@ class SolanaWsClient:
         """Cancel a live subscription after receiving server confirmation.
 
         Closing the connection already cancels everything it owned, so this is a
-        no-op afterwards and never masks the error that ended the stream.
+        no-op afterwards and never masks the error that ended the stream. A handle
+        sharing its server subscription with other handles is only released
+        locally; the server subscription is cancelled with its last handle.
         """
         if self._closed_exc is not None:
             return
         subscription_id = subscription.subscription_id
-        if self._subscriptions.get(subscription_id) is not subscription:
+        handles = self._subscriptions.get(subscription_id, [])
+        if not any(handle is subscription for handle in handles):
             raise ValueError("Subscription handle is no longer active")
+        if len(handles) > 1:
+            self._remove_subscription(subscription)
+            return
         if subscription_id in self._unsubscribing:
             raise ValueError("Unsubscribe is already pending for this handle")
         request = self._unsubscribe_request(subscription)
@@ -602,7 +619,7 @@ class SolanaWsClient:
             result = await self._wait_pending(pending)
             if not result:
                 raise UnsubscribeError(subscription)
-            self._remove_subscription(subscription_id)
+            self._remove_subscription(subscription)
         finally:
             self._unsubscribing.discard(subscription_id)
 
