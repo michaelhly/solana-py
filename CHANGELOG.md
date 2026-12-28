@@ -25,6 +25,7 @@
 - `signature_subscribe()` closed the connection with `SerdeJSONError` when the transaction failed with a program error, dropping every other subscription on it. solders can't parse the `{"Custom": <code>}` instruction error the node sends in that `signatureNotification`, so the client now reads the error itself and delivers the `SignatureNotification`, with `err` set as in `get_signature_statuses()`.
 - RPC errors `-32002`, `-32005` and `-32016` raised `PanicException`, which `except Exception` doesn't catch, when the server left out the optional `data` or sent a layout solders doesn't know, such as a transaction error added after the solders release. They now raise `RPCException` with the code, message and data.
 - `SolanaWsClient` closed the connection with `1009 (message too big)`, dropping every subscription on it, when a notification was over 1 MiB, the default limit of websockets. An account can hold 10 MiB, which is 14 MB in base64, and most mainnet blocks are over 1 MiB, so `block_subscribe()` hit the limit almost at once. The limit is now 64 MiB, like the message limit of Solana's Rust client. Pass `max_size` to change it, or `None` to remove it.
+- `create_memo()` marked the signer as writable. The memo program only reads its signers, and `build_memo()` of the spl-memo crate passes them as read-only, so the transaction took an unneeded write lock on the signer whenever it was not the fee payer.
 
 ## [0.42.0] - 2026-11-10
 
