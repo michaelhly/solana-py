@@ -31,11 +31,14 @@ class SolanaRpcException(SolanaExceptionBase):
     @staticmethod
     def _build_error_message(
         exc: Exception,
-        func: Callable[..., Any],  # noqa: ARG004
+        func: Callable[..., Any],
         *args: Any,
-        **kwargs: Any,  # noqa: ARG004
+        **kwargs: Any,
     ) -> str:
-        rpc_method = args[1].__class__.__name__
+        # The decorated provider methods take ``body`` after ``self``, but a
+        # caller may pass it by keyword, leaving it out of ``args`` entirely.
+        body = kwargs.get("body", args[1] if len(args) > 1 else None)
+        rpc_method = type(body).__name__ if body is not None else getattr(func, "__name__", "unknown")
         return f'{type(exc)} raised in "{rpc_method}" endpoint request'
 
 
