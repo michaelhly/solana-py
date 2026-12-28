@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 from solders.instruction import AccountMeta, Instruction
 from solders.pubkey import Pubkey
@@ -34,6 +35,12 @@ def __parse_and_validate_instruction(
     data = INSTRUCTIONS_LAYOUT.parse(instruction.data)
     validate_instruction_type(data, expected_type)
     return data
+
+
+def __signer_pubkeys(accounts: Sequence[AccountMeta]) -> list[Pubkey]:
+    # Accounts after the owner aren't always multisig signers: Solana Pay references
+    # and transfer hook accounts go there too, and those don't sign.
+    return [account.pubkey for account in accounts if account.is_signer]
 
 
 def decode_initialize_mint(instruction: Instruction) -> models.InitializeMintParams:
@@ -170,7 +177,7 @@ def decode_transfer(instruction: Instruction) -> models.TransferParams:
         source=instruction.accounts[0].pubkey,
         dest=instruction.accounts[1].pubkey,
         owner=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        signers=__signer_pubkeys(instruction.accounts[3:]),
         amount=parsed_data.args.amount,
     )
 
@@ -190,7 +197,7 @@ def decode_approve(instruction: Instruction) -> models.ApproveParams:
         source=instruction.accounts[0].pubkey,
         delegate=instruction.accounts[1].pubkey,
         owner=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        signers=__signer_pubkeys(instruction.accounts[3:]),
         amount=parsed_data.args.amount,
     )
 
@@ -209,7 +216,7 @@ def decode_revoke(instruction: Instruction) -> models.RevokeParams:
         program_id=instruction.program_id,
         account=instruction.accounts[0].pubkey,
         owner=instruction.accounts[1].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[2:]],
+        signers=__signer_pubkeys(instruction.accounts[2:]),
     )
 
 
@@ -229,7 +236,7 @@ def decode_set_authority(instruction: Instruction) -> models.SetAuthorityParams:
         authority=AuthorityType(parsed_data.args.authority_type),
         new_authority=(Pubkey(parsed_data.args.new_authority) if parsed_data.args.new_authority_option else None),
         current_authority=instruction.accounts[1].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[2:]],
+        signers=__signer_pubkeys(instruction.accounts[2:]),
     )
 
 
@@ -249,7 +256,7 @@ def decode_mint_to(instruction: Instruction) -> models.MintToParams:
         mint=instruction.accounts[0].pubkey,
         dest=instruction.accounts[1].pubkey,
         mint_authority=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        signers=__signer_pubkeys(instruction.accounts[3:]),
     )
 
 
@@ -269,7 +276,7 @@ def decode_burn(instruction: Instruction) -> models.BurnParams:
         account=instruction.accounts[0].pubkey,
         mint=instruction.accounts[1].pubkey,
         owner=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        signers=__signer_pubkeys(instruction.accounts[3:]),
     )
 
 
@@ -288,7 +295,7 @@ def decode_close_account(instruction: Instruction) -> models.CloseAccountParams:
         account=instruction.accounts[0].pubkey,
         dest=instruction.accounts[1].pubkey,
         owner=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        signers=__signer_pubkeys(instruction.accounts[3:]),
     )
 
 
@@ -307,7 +314,7 @@ def decode_freeze_account(instruction: Instruction) -> models.FreezeAccountParam
         account=instruction.accounts[0].pubkey,
         mint=instruction.accounts[1].pubkey,
         authority=instruction.accounts[2].pubkey,
-        multi_signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        multi_signers=__signer_pubkeys(instruction.accounts[3:]),
     )
 
 
@@ -326,7 +333,7 @@ def decode_thaw_account(instruction: Instruction) -> models.ThawAccountParams:
         account=instruction.accounts[0].pubkey,
         mint=instruction.accounts[1].pubkey,
         authority=instruction.accounts[2].pubkey,
-        multi_signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        multi_signers=__signer_pubkeys(instruction.accounts[3:]),
     )
 
 
@@ -348,7 +355,7 @@ def decode_transfer_checked(instruction: Instruction) -> models.TransferCheckedP
         mint=instruction.accounts[1].pubkey,
         dest=instruction.accounts[2].pubkey,
         owner=instruction.accounts[3].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[4:]],
+        signers=__signer_pubkeys(instruction.accounts[4:]),
     )
 
 
@@ -370,7 +377,7 @@ def decode_approve_checked(instruction: Instruction) -> models.ApproveCheckedPar
         mint=instruction.accounts[1].pubkey,
         delegate=instruction.accounts[2].pubkey,
         owner=instruction.accounts[3].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[4:]],
+        signers=__signer_pubkeys(instruction.accounts[4:]),
     )
 
 
@@ -391,7 +398,7 @@ def decode_mint_to_checked(instruction: Instruction) -> models.MintToCheckedPara
         mint=instruction.accounts[0].pubkey,
         dest=instruction.accounts[1].pubkey,
         mint_authority=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        signers=__signer_pubkeys(instruction.accounts[3:]),
     )
 
 
@@ -412,7 +419,7 @@ def decode_burn_checked(instruction: Instruction) -> models.BurnCheckedParams:
         account=instruction.accounts[0].pubkey,
         mint=instruction.accounts[1].pubkey,
         owner=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        signers=__signer_pubkeys(instruction.accounts[3:]),
     )
 
 
@@ -497,7 +504,7 @@ def decode_withdraw_withheld_tokens_from_accounts(
         mint=instruction.accounts[0].pubkey,
         dest=instruction.accounts[1].pubkey,
         authority=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in signers],
+        signers=__signer_pubkeys(signers),
         sources=[source.pubkey for source in sources],
     )
 
@@ -514,7 +521,7 @@ def decode_withdraw_withheld_tokens_from_mint(
         mint=instruction.accounts[0].pubkey,
         dest=instruction.accounts[1].pubkey,
         authority=instruction.accounts[2].pubkey,
-        signers=[signer.pubkey for signer in instruction.accounts[3:]],
+        signers=__signer_pubkeys(instruction.accounts[3:]),
     )
 
 

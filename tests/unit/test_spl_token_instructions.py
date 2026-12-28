@@ -440,6 +440,36 @@ def test_transfer_checked(stubbed_receiver, stubbed_sender):
     assert spl_token.decode_transfer_checked(instruction) == multisig_params
 
 
+def test_decode_transfer_skips_non_signer_accounts(stubbed_receiver, stubbed_sender):
+    """Solana Pay references and transfer hook accounts are not multisig signers."""
+    reference = AccountMeta(pubkey=Pubkey([9] * 32), is_signer=False, is_writable=False)
+    transfer = token_models.TransferParams(
+        program_id=TOKEN_PROGRAM_ID,
+        source=stubbed_sender.pubkey(),
+        dest=stubbed_receiver,
+        owner=stubbed_sender.pubkey(),
+        amount=123,
+    )
+    instruction = spl_token.transfer(transfer)
+    instruction.accounts = [*instruction.accounts, reference]
+    assert spl_token.decode_transfer(instruction) == transfer
+
+    for signers in ([], [Pubkey([0] * 31 + [i + 1]) for i in range(3)]):
+        transfer_checked = token_models.TransferCheckedParams(
+            program_id=TOKEN_2022_PROGRAM_ID,
+            source=stubbed_sender.pubkey(),
+            mint=Pubkey([0] * 31 + [0]),
+            dest=stubbed_receiver,
+            owner=stubbed_sender.pubkey(),
+            signers=signers,
+            amount=123,
+            decimals=6,
+        )
+        instruction = spl_token.transfer_checked(transfer_checked)
+        instruction.accounts = [*instruction.accounts, reference]
+        assert spl_token.decode_transfer_checked(instruction) == transfer_checked
+
+
 def test_approve_checked(stubbed_receiver, stubbed_sender):
     """Test approve_checked."""
     mint = Pubkey([0] * 31 + [0])
