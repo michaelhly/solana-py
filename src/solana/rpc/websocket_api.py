@@ -603,6 +603,14 @@ class SolanaWsClient:
         sharing its server subscription with other handles is only released
         locally; the server subscription is cancelled with its last handle.
         """
+        # A subscribe still in flight may be answered with this same subscription id,
+        # so wait for its handle before deciding whether this one is the last.
+        while in_flight := [
+            pending.future
+            for pending in self._pending_requests.values()
+            if pending.kind is subscription.kind and not pending.future.done()
+        ]:
+            await asyncio.wait(in_flight)
         if self._closed_exc is not None:
             return
         subscription_id = subscription.subscription_id
