@@ -286,6 +286,24 @@ async def test_async_client_http_exception(unit_test_http_client_async):
         assert exc_info.value.error_msg == "<class 'httpx2.ReadTimeout'> raised in \"GetEpochInfo\" endpoint request"
 
 
+@pytest.mark.parametrize("use_make_request", [False, True], ids=["make_request_unparsed", "make_request"])
+async def test_async_http_provider_http_exception_with_body_keyword(use_make_request):
+    """Passing ``body`` by keyword must not mask a transport error with IndexError."""
+    provider = AsyncHTTPProvider(max_transport_retries=0)
+    try:
+        with patch("httpx2.AsyncClient.post") as post_mock:
+            post_mock.side_effect = ReadTimeout("placeholder")
+            with pytest.raises(SolanaRpcException) as exc_info:
+                if use_make_request:
+                    await provider.make_request(body=_TestRpcRequest(), parser=_TestRpcResult)
+                else:
+                    await provider.make_request_unparsed(body=_TestRpcRequest())
+    finally:
+        await provider.close()
+    assert exc_info.value.error_msg == "<class 'httpx2.ReadTimeout'> raised in \"_TestRpcRequest\" endpoint request"
+    assert isinstance(exc_info.value.__cause__, ReadTimeout)
+
+
 async def test_is_connected_returns_false_for_unhealthy_node(unit_test_http_client_async):
     """An unhealthy node answers getHealth with an error, which is_connected reports as False."""
     raw = '{"jsonrpc":"2.0","error":{"code":-32005,"message":"Node is unhealthy","data":{}},"id":0}'
