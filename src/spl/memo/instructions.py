@@ -46,7 +46,7 @@ def create_memo(params: models.MemoParams) -> Instruction:
         The instruction to create a memo.
     """
     keys = [
-        AccountMeta(pubkey=params.signer, is_signer=True, is_writable=True),
+        AccountMeta(pubkey=params.signer, is_signer=True, is_writable=False),
     ]
     return Instruction(
         accounts=keys,
