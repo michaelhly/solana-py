@@ -8,7 +8,9 @@ from unittest.mock import AsyncMock
 
 import httpx2
 import pytest
+from solders.compute_budget import set_compute_unit_limit
 from solders.hash import Hash
+from solders.keypair import Keypair
 from solders.pubkey import Pubkey
 from solders.signature import Signature
 from solders.system_program import TransferParams, transfer
@@ -62,3 +64,38 @@ async def test_compute_estimate_simulates_without_signing(monkeypatch, additiona
         "getLatestBlockhash",
         "simulateTransaction",
     ]
+
+
+async def test_compute_limit_covers_compute_budget_instructions(monkeypatch):
+    """The limit in the built transaction covers every instruction in it, not only the caller's."""
+    path = Path(__file__).parents[2] / "docs/cookbook/transaction-operations/optimize-compute-requested.md"
+    code = re.search(r"```python\n(.*?)```", path.read_text(), re.DOTALL)
+    assert code is not None
+    namespace = {"__name__": "cookbook_example"}
+    exec(compile(code.group(1), str(path), "exec"), namespace)
+
+    units_per_builtin = 150  # What the System and Compute Budget programs use for each instruction
+    signer = Keypair()
+    instruction = transfer(TransferParams(from_pubkey=signer.pubkey(), to_pubkey=Pubkey.new_unique(), lamports=1))
+
+    async def post(endpoint, *, content, headers):
+        request = json.loads(content)
+        if request["method"] == "getLatestBlockhash":
+            value = {"blockhash": str(Hash.default()), "lastValidBlockHeight": 456}
+        else:
+            simulated = VersionedTransaction.from_bytes(base64.b64decode(request["params"][0]))
+            units = units_per_builtin * len(simulated.message.instructions)
+            value = {"err": None, "logs": [], "unitsConsumed": units}
+        return httpx2.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": request["id"], "result": {"context": {"slot": 123}, "value": value}},
+            request=httpx2.Request("POST", endpoint),
+        )
+
+    monkeypatch.setattr("httpx2.AsyncClient.post", AsyncMock(side_effect=post))
+    async with AsyncClient("http://rpc.invalid") as client:
+        transaction = await namespace["build_optimal_transaction"](client, [instruction], signer)
+
+    instructions = transaction.message.instructions
+    assert len(instructions) == 3
+    assert bytes(instructions[0].data) == bytes(set_compute_unit_limit(units_per_builtin * 3).data)
