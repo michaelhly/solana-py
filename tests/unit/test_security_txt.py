@@ -46,3 +46,17 @@ def test_parse_security_text_without_footer():
     )
     with pytest.raises(NoSecurityTxtFoundError):
         parse_security_txt(data)
+
+
+def test_parse_value_equal_to_a_field_name():
+    """A value that equals a field name is a value, not the start of that field."""
+    data = (
+        b"=======BEGIN SECURITY.TXT V1=======\x00name\x00Example\x00project_url\x00https://example.com"
+        b"\x00contacts\x00email:example@example.com\x00policy\x00https://example.com/policy"
+        b"\x00preferred_languages\x00expiry\x00source_code\x00https://github.com/example/example"
+        b"\x00=======END SECURITY.TXT V1=======\x00"
+    )
+    security_text = parse_security_txt(data)
+    assert security_text.preferred_languages == "expiry"
+    assert security_text.expiry is None
+    assert security_text.source_code == "https://github.com/example/example"

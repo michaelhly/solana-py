@@ -63,11 +63,14 @@ def parse_security_txt(data: bytes) -> SecurityTxt:
     if parts and parts[-1] == "":
         parts.pop()
 
-    # Walk key-value pairs: field names alternate with values
+    # Walk key-value pairs: field names alternate with values, so only the
+    # segments at even indexes can be field names. Scanning every segment
+    # would also treat a value that equals a field name as that field, with
+    # the following field name as its value.
     content_dict: dict[str, Any] = {}
-    for i, part in enumerate(parts):
-        if part in _KNOWN_KEYS and i + 1 < len(parts):
-            content_dict[part] = parts[i + 1]
+    for i in range(0, len(parts) - 1, 2):
+        if parts[i] in _KNOWN_KEYS:
+            content_dict[parts[i]] = parts[i + 1]
 
     try:
         security_txt = SecurityTxt(**content_dict)
