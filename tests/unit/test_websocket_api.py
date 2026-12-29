@@ -491,6 +491,21 @@ async def test_duplicate_subscribe_shares_one_server_subscription(monkeypatch):
     await client.close()
 
 
+async def test_unsubscribe_waits_for_an_identical_subscribe_in_flight(monkeypatch):
+    """The in-flight subscribe gets the same server id, so cancelling it would silence the new handle."""
+    fake_ws = _Unsubscribing()
+    client = await _connected(monkeypatch, fake_ws)
+    first = await client.slot_subscribe()
+
+    second, _ = await asyncio.gather(client.slot_subscribe(), client.unsubscribe(first))
+
+    assert fake_ws.sent == ["slotSubscribe", "slotSubscribe"]
+    assert client._subscriptions == {1: [second]}
+    await client.unsubscribe(second)
+    assert fake_ws.sent == ["slotSubscribe", "slotSubscribe", "slotUnsubscribe"]
+    await client.close()
+
+
 async def test_duplicate_signature_subscribe_ends_with_its_notification(monkeypatch):
     """The one-shot signature notification releases every handle sharing the id."""
     fake_ws = _Unsubscribing()
