@@ -432,9 +432,13 @@ class _ClientCore:
             if maybe_data_slice is None
             else UiDataSliceConfig(offset=maybe_data_slice.offset, length=maybe_data_slice.length)
         )
+        if opts.encoding == "jsonParsed" and maybe_data_slice is not None:
+            raise ValueError('data_slice is only available for "base58" or "base64" encoding')
         maybe_mint = opts.mint
         maybe_program_id = opts.program_id
         filter_to_use: RpcTokenAccountsFilterMint | RpcTokenAccountsFilterProgramId
+        if maybe_mint is not None and maybe_program_id is not None:
+            raise ValueError("Please provide only one of mint or program_id")
         if maybe_mint is not None:
             filter_to_use = RpcTokenAccountsFilterMint(maybe_mint)
         elif maybe_program_id is not None:

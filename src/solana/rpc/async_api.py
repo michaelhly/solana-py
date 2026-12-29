@@ -982,7 +982,7 @@ class AsyncClient(_ClientCore):
 
         Args:
             delegate: Public key of the delegate owner to query.
-            opts: Token account option specifying at least one of `mint` or `program_id`.
+            opts: Token account option specifying exactly one of `mint` or `program_id`.
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
         """
         body = self._get_token_accounts_by_delegate_body(delegate, opts, commitment)
@@ -1006,7 +1006,7 @@ class AsyncClient(_ClientCore):
 
         Args:
             delegate: Public key of the delegate owner to query.
-            opts: Token account option specifying at least one of `mint` or `program_id`.
+            opts: Token account option specifying exactly one of `mint` or `program_id`.
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
         """
         body = self._get_token_accounts_by_delegate_json_parsed_body(delegate, opts, commitment)
@@ -1022,7 +1022,7 @@ class AsyncClient(_ClientCore):
 
         Args:
             owner: Public key of the account owner to query.
-            opts: Token account option specifying at least one of `mint` or `program_id`.
+            opts: Token account option specifying exactly one of `mint` or `program_id`.
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
         """
         body = self._get_token_accounts_by_owner_json_parsed_body(owner, opts, commitment)
@@ -1038,7 +1038,7 @@ class AsyncClient(_ClientCore):
 
         Args:
             owner: Public key of the account owner to query.
-            opts: Token account option specifying at least one of `mint` or `program_id`.
+            opts: Token account option specifying exactly one of `mint` or `program_id`.
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
         """
         body = self._get_token_accounts_by_owner_body(owner, opts, commitment)
