@@ -67,7 +67,10 @@ async def get_simulation_compute_units(rpc, instructions, payer_pubkey, lookup_t
 async def build_optimal_transaction(rpc, instructions, signer, lookup_tables=[]):
     """Build optimal transaction with precise compute unit limits"""
     micro_lamports = 100  # Priority fee per compute unit
-    units = await get_simulation_compute_units(rpc, instructions, signer.pubkey(), lookup_tables)
+
+    # The compute budget instructions use compute units too, so simulate with them and the maximum limit
+    simulation_instructions = [set_compute_unit_limit(1_400_000), set_compute_unit_price(micro_lamports)] + instructions
+    units = await get_simulation_compute_units(rpc, simulation_instructions, signer.pubkey(), lookup_tables)
     recent_blockhash = await rpc.get_latest_blockhash()
 
     # Add compute budget instructions
