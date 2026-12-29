@@ -80,7 +80,6 @@ asyncio.run(main())
 
 ```py
 import asyncio
-from asyncstdlib import enumerate
 from solana.rpc.websocket_api import SolanaWsClient
 
 
@@ -92,13 +91,15 @@ async def main():
         print(msg)
         await websocket.unsubscribe(subscription)
 
-    # Alternatively, use the client as an infinite asynchronous iterator:
+    # Alternatively, iterate over the first three notifications:
     async with SolanaWsClient("wss://api.devnet.solana.com") as websocket:
         subscription = await websocket.logs_subscribe()
-        async for idx, msg in enumerate(websocket):
-            if idx == 3:
-                break
+        received = 0
+        async for msg in websocket:
             print(msg)
+            received += 1
+            if received == 3:
+                break
         await websocket.unsubscribe(subscription)
 
 
