@@ -815,3 +815,33 @@ def test_get_token_accounts_by_owner_body(unit_test_http_client_async):
         owner, TokenAccountOpts(program_id=SYSTEM_PROGRAM_ID), None
     )
     assert expected == actual
+
+
+@pytest.mark.parametrize(
+    "body_method",
+    [
+        "_get_token_accounts_by_owner_body",
+        "_get_token_accounts_by_delegate_body",
+        "_get_token_accounts_by_owner_json_parsed_body",
+        "_get_token_accounts_by_delegate_json_parsed_body",
+    ],
+)
+def test_token_account_opts_rejects_both_mint_and_program_id(unit_test_http_client_async, body_method):
+    """Both filters used to drop program_id silently and query by mint alone."""
+    opts = TokenAccountOpts(mint=SYSTEM_PROGRAM_ID, program_id=SYSTEM_PROGRAM_ID)
+    with pytest.raises(ValueError, match="only one of mint or program_id"):
+        getattr(unit_test_http_client_async, body_method)(SYSTEM_PROGRAM_ID, opts, None)
+
+
+@pytest.mark.parametrize(
+    "body_method",
+    [
+        "_get_token_accounts_by_owner_json_parsed_body",
+        "_get_token_accounts_by_delegate_json_parsed_body",
+    ],
+)
+def test_token_account_opts_rejects_data_slice_with_json_parsed(unit_test_http_client_async, body_method):
+    """data_slice is only available for base58/base64, so jsonParsed must not forward it."""
+    opts = TokenAccountOpts(program_id=SYSTEM_PROGRAM_ID, data_slice=DataSliceOpts(offset=0, length=10))
+    with pytest.raises(ValueError, match="data_slice is only available"):
+        getattr(unit_test_http_client_async, body_method)(SYSTEM_PROGRAM_ID, opts, None)
