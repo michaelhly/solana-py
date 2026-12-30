@@ -717,16 +717,15 @@ async def test_rate_limiter_throttles_requests(validator_rpc_url: str):
     500 requests concurrently via asyncio.gather, then assert the total wall
     time is at least as long as the limiter's theoretical minimum.
 
-    With max_rate=50/s the first 50 slots are consumed immediately; each
-    subsequent request must wait an additional 1/50 s = 20 ms, so the minimum
-    total elapsed time for 500 requests is (500-50)/50 = 9.0 s. A 0.90
+    The first request goes out immediately and each subsequent one must wait
+    an additional 1/50 s = 20 ms, so the minimum total elapsed time for 500
+    requests is (500-1)/50 = 9.98 s. A 0.90
     safety factor (10% jitter tolerance) keeps the assertion resilient to
     scheduler variance while still catching a broken/missing limiter (which
     would complete in < 0.1 s on localhost).
     """
     rate_limit = 50  # requests per second
     n_requests = 500
-    time_period = 1.0  # seconds (matches AsyncLimiter default)
 
     async with AsyncClient(endpoint=validator_rpc_url, commitment=Processed, rate_limit=rate_limit) as client:
         start = monotonic()
@@ -736,8 +735,8 @@ async def test_rate_limiter_throttles_requests(validator_rpc_url: str):
     for resp in responses:
         assert_valid_response(resp)
 
-    # Theoretical min: (n_requests - rate_limit) / rate_limit * time_period
-    expected_min = (n_requests - rate_limit) / rate_limit * time_period * 0.90
+    # Theoretical min: (n_requests - 1) / rate_limit
+    expected_min = (n_requests - 1) / rate_limit * 0.90
     assert elapsed >= expected_min, (
         f"Rate limiter did not throttle: elapsed={elapsed:.3f}s, expected >= {expected_min:.3f}s "
         f"(rate_limit={rate_limit}/s, n_requests={n_requests})"

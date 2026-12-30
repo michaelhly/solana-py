@@ -100,9 +100,9 @@ class AsyncHTTPProvider:
         self.session = httpx2.AsyncClient(**client_kwargs)
         self._limiter: AsyncLimiter | None = None
         if rate_limit > 0:
-            # aiolimiter can't acquire from a bucket smaller than one request.
-            capacity = max(rate_limit, 1)
-            self._limiter = AsyncLimiter(capacity, time_period=capacity / rate_limit)
+            # A bucket of rate_limit requests would let a full burst out on top of the
+            # steady rate, almost doubling the limit in the first second, so it holds one.
+            self._limiter = AsyncLimiter(1, time_period=1 / rate_limit)
 
     def __str__(self) -> str:
         """String definition for HTTPProvider."""

@@ -1,5 +1,6 @@
 """Test async client."""
 
+import asyncio
 import json
 from inspect import signature
 from unittest.mock import patch
@@ -364,6 +365,24 @@ async def test_async_http_provider_rate_limit_below_one():
         post_mock.return_value = _mock_response(raw)
         await provider.make_request_unparsed(_TestRpcRequest())
     assert post_mock.call_count == 1
+
+
+async def test_async_http_provider_rate_limit_has_no_initial_burst():
+    """No more than ``rate_limit`` requests go out in the first second, even when all are sent at once."""
+    rate_limit = 20
+    provider = AsyncHTTPProvider(rate_limit=rate_limit)
+    loop = asyncio.get_running_loop()
+    sent_at: list[float] = []
+
+    async def post(endpoint, *, content, headers):
+        sent_at.append(loop.time())
+        return httpx2.Response(200, text="{}", request=httpx2.Request("POST", endpoint))
+
+    async with provider:
+        with patch.object(provider.session, "post", side_effect=post):
+            await asyncio.gather(*(provider.make_request_unparsed(_TestRpcRequest()) for _ in range(rate_limit + 1)))
+
+    assert sent_at[rate_limit] - sent_at[0] >= 0.95
 
 
 async def test_async_http_provider_can_disable_transport_retries():
