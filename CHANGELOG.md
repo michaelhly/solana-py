@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Address lookup table program instructions in `solana.address_lookup_table_program`: `create_lookup_table()` (returning the derived table address), `extend_lookup_table()`, `freeze_lookup_table()`, `deactivate_lookup_table()` and `close_lookup_table()`, with `derive_lookup_table_address()` and parameter models in `solana.models`. Versioned transactions could already reference lookup tables, but there was no way to create or manage one without hand-assembling the instructions.
+
 ### Changed
 
 - `construct-typing` is no longer a dependency. The SPL token layouts in `spl.token._layouts` are now serialized with the standard library `struct` module, keeping the same `parse`/`build` interface and wire format; invalid or truncated data now raises `ValueError`/`struct.error` instead of `construct` exceptions.
