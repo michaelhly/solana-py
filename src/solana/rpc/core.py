@@ -13,6 +13,8 @@ from solders.pubkey import Pubkey
 from solders.rpc.config import (
     RpcAccountInfoConfig,
     RpcBlockConfig,
+    RpcBlockProductionConfig,
+    RpcBlockProductionConfigRange,
     RpcContextConfig,
     RpcEpochConfig,
     RpcGetVoteAccountsConfig,
@@ -39,7 +41,9 @@ from solders.rpc.requests import (
     GetBlock,
     GetBlockCommitment,
     GetBlockHeight,
+    GetBlockProduction,
     GetBlocks,
+    GetBlocksWithLimit,
     GetBlockTime,
     GetClusterNodes,
     GetEpochInfo,
@@ -63,6 +67,7 @@ from solders.rpc.requests import (
     GetSlot,
     GetSlotLeader,
     GetSlotLeaders,
+    GetStakeMinimumDelegation,
     GetSupply,
     GetTokenAccountBalance,
     GetTokenAccountsByDelegate,
@@ -73,6 +78,7 @@ from solders.rpc.requests import (
     GetTransactionCount,
     GetVersion,
     GetVoteAccounts,
+    IsBlockhashValid,
     MinimumLedgerSlot,
     RequestAirdrop,
     SendRawTransaction,
@@ -246,6 +252,36 @@ class _ClientCore:
     @staticmethod
     def _get_blocks_body(start_slot: int, end_slot: int | None) -> GetBlocks:
         return GetBlocks(start_slot, end_slot)
+
+    def _get_blocks_with_limit_body(
+        self, start_slot: int, limit: int, commitment: Commitment | None
+    ) -> GetBlocksWithLimit:
+        commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]
+        return GetBlocksWithLimit(start_slot, limit, commitment=commitment_to_use)
+
+    def _get_block_production_body(
+        self,
+        identity: Pubkey | None,
+        first_slot: int | None,
+        last_slot: int | None,
+        commitment: Commitment | None,
+    ) -> GetBlockProduction:
+        if last_slot is not None and first_slot is None:
+            raise ValueError("last_slot requires first_slot")
+        commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]
+        slot_range = (
+            None if first_slot is None else RpcBlockProductionConfigRange(first_slot=first_slot, last_slot=last_slot)
+        )
+        config = RpcBlockProductionConfig(identity=identity, range=slot_range, commitment=commitment_to_use)
+        return GetBlockProduction(config)
+
+    def _is_blockhash_valid_body(self, blockhash: Blockhash, commitment: Commitment | None) -> IsBlockhashValid:
+        commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]
+        return IsBlockhashValid(blockhash, RpcContextConfig(commitment=commitment_to_use))
+
+    def _get_stake_minimum_delegation_body(self, commitment: Commitment | None) -> GetStakeMinimumDelegation:
+        commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]
+        return GetStakeMinimumDelegation(RpcContextConfig(commitment=commitment_to_use))
 
     def _get_signatures_for_address_body(
         self,

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `AsyncClient.is_blockhash_valid()`, `get_blocks_with_limit()`, `get_stake_minimum_delegation()` and `get_block_production()`. These standard RPC methods had no client wrapper, so callers had to hand-roll raw JSON-RPC requests and parse the responses themselves; each now follows the existing pattern of an optional commitment falling back to the client's.
+
 ### Changed
 
 - `construct-typing` is no longer a dependency. The SPL token layouts in `spl.token._layouts` are now serialized with the standard library `struct` module, keeping the same `parse`/`build` interface and wire format; invalid or truncated data now raises `ValueError`/`struct.error` instead of `construct` exceptions.
