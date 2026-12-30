@@ -302,6 +302,28 @@ async def test_block_subscribe_accepts_both_filter_variants(monkeypatch):
     assert "mentionsAccountOrProgram" in captured[1][1].to_json()
 
 
+async def test_block_subscribe_defaults_to_supported_tx_version(monkeypatch):
+    """An omitted maxSupportedTransactionVersion is legacy-only to the node.
+
+    Blocks carrying a versioned transaction then arrive as ``err``
+    notifications instead of blocks, even though solders parses v0 and v1.
+    """
+    client = SolanaWsClient.__new__(SolanaWsClient)
+    client._request_counter = itertools.count(1)
+    captured = []
+
+    async def fake_subscribe(kind, request):
+        captured.append(json.loads(request.to_json()))
+        return Subscription(42, kind)
+
+    monkeypatch.setattr(client, "_subscribe", fake_subscribe)
+    await client.block_subscribe()
+    await client.block_subscribe(max_supported_transaction_version=None)
+
+    sent = [request["params"][1]["maxSupportedTransactionVersion"] for request in captured]
+    assert sent == [1, None]
+
+
 def test_unsubscribe_request_uses_subscription_kind():
     client = SolanaWsClient.__new__(SolanaWsClient)
     client._request_counter = itertools.count(9)
