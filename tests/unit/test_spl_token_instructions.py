@@ -888,6 +888,105 @@ def test_create_associated_token_account_rejects_invalid_token_program_id(stubbe
         )
 
 
+def test_recover_nested_associated_token_account(stubbed_receiver):
+    """Test RecoverNested derives the nested, destination and owner accounts."""
+    wallet = stubbed_receiver
+    owner_mint = Pubkey([0] * 31 + [1])
+    nested_mint = Pubkey([0] * 31 + [2])
+    owner_account = get_associated_token_address(wallet, owner_mint)
+    destination_account = get_associated_token_address(wallet, nested_mint)
+    nested_account = get_associated_token_address(owner_account, nested_mint)
+
+    instruction = spl_token.recover_nested_associated_token_account(
+        wallet=wallet,
+        owner_mint=owner_mint,
+        nested_mint=nested_mint,
+    )
+
+    assert instruction.program_id == ASSOCIATED_TOKEN_PROGRAM_ID
+    assert instruction.data == bytes([2])  # RecoverNested
+    assert instruction.accounts == [
+        AccountMeta(pubkey=nested_account, is_signer=False, is_writable=True),
+        AccountMeta(pubkey=nested_mint, is_signer=False, is_writable=False),
+        AccountMeta(pubkey=destination_account, is_signer=False, is_writable=True),
+        AccountMeta(pubkey=owner_account, is_signer=False, is_writable=False),
+        AccountMeta(pubkey=owner_mint, is_signer=False, is_writable=False),
+        AccountMeta(pubkey=wallet, is_signer=True, is_writable=True),
+        AccountMeta(pubkey=TOKEN_PROGRAM_ID, is_signer=False, is_writable=False),
+    ]
+
+
+def test_recover_nested_associated_token_account_mixed_token_programs(stubbed_receiver):
+    """Test RecoverNested appends the nested token program when it differs from the owner's."""
+    wallet = stubbed_receiver
+    owner_mint = Pubkey([0] * 31 + [1])
+    nested_mint = Pubkey([0] * 31 + [2])
+    owner_account = get_associated_token_address(wallet, owner_mint, TOKEN_PROGRAM_ID)
+    destination_account = get_associated_token_address(wallet, nested_mint, TOKEN_2022_PROGRAM_ID)
+    nested_account = get_associated_token_address(owner_account, nested_mint, TOKEN_2022_PROGRAM_ID)
+
+    instruction = spl_token.recover_nested_associated_token_account(
+        wallet=wallet,
+        owner_mint=owner_mint,
+        nested_mint=nested_mint,
+        token_program_id=TOKEN_PROGRAM_ID,
+        nested_token_program_id=TOKEN_2022_PROGRAM_ID,
+    )
+
+    assert instruction.data == bytes([2])
+    assert [account.pubkey for account in instruction.accounts] == [
+        nested_account,
+        nested_mint,
+        destination_account,
+        owner_account,
+        owner_mint,
+        wallet,
+        TOKEN_PROGRAM_ID,
+        TOKEN_2022_PROGRAM_ID,
+    ]
+
+
+def test_recover_nested_associated_token_account_multisig_wallet(stubbed_receiver):
+    """Test RecoverNested with a multisig wallet keeps the signers at a fixed index."""
+    wallet = stubbed_receiver
+    owner_mint = Pubkey([0] * 31 + [1])
+    nested_mint = Pubkey([0] * 31 + [2])
+    signers = [Pubkey([0] * 31 + [3]), Pubkey([0] * 31 + [4])]
+
+    instruction = spl_token.recover_nested_associated_token_account(
+        wallet=wallet,
+        owner_mint=owner_mint,
+        nested_mint=nested_mint,
+        signers=signers,
+    )
+
+    assert len(instruction.accounts) == 10
+    # The wallet no longer signs itself; its multisig signers do.
+    assert instruction.accounts[5] == AccountMeta(pubkey=wallet, is_signer=False, is_writable=True)
+    # The nested token program is present even though it matches the owner's,
+    # so the signers start at index 8.
+    assert instruction.accounts[6].pubkey == TOKEN_PROGRAM_ID
+    assert instruction.accounts[7].pubkey == TOKEN_PROGRAM_ID
+    assert instruction.accounts[8:] == [
+        AccountMeta(pubkey=signer, is_signer=True, is_writable=False) for signer in signers
+    ]
+
+
+@pytest.mark.parametrize("program_id_kwarg", ["token_program_id", "nested_token_program_id"])
+def test_recover_nested_associated_token_account_rejects_invalid_token_program_id(stubbed_receiver, program_id_kwarg):
+    """Test RecoverNested rejects unsupported token program IDs."""
+    with pytest.raises(
+        ValueError,
+        match=rf"{program_id_kwarg} must be one of TOKEN_PROGRAM_ID or TOKEN_2022_PROGRAM_ID\.",
+    ):
+        spl_token.recover_nested_associated_token_account(
+            wallet=stubbed_receiver,
+            owner_mint=Pubkey([0] * 31 + [1]),
+            nested_mint=Pubkey([0] * 31 + [2]),
+            **{program_id_kwarg: Pubkey.new_unique()},
+        )
+
+
 @pytest.mark.parametrize(
     ("values", "expected_hex"),
     [

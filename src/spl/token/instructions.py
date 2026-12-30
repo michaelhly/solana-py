@@ -1475,3 +1475,71 @@ def create_idempotent_associated_token_account(
         program_id=ASSOCIATED_TOKEN_PROGRAM_ID,
         data=bytes([1]),
     )
+
+
+def recover_nested_associated_token_account(
+    wallet: Pubkey,
+    owner_mint: Pubkey,
+    nested_mint: Pubkey,
+    token_program_id: Pubkey = TOKEN_PROGRAM_ID,
+    nested_token_program_id: Pubkey | None = None,
+    signers: Sequence[Pubkey] | None = None,
+) -> Instruction:
+    """Creates an instruction that recovers tokens from a nested associated token account.
+
+    A nested associated token account is an associated token account whose owner is itself
+    an associated token account, almost always created by mistake: the wallet's associated
+    token account for ``owner_mint`` was used as the owner when creating the associated
+    token account for ``nested_mint``, so the tokens in it cannot be moved by the wallet
+    directly. This instruction moves them to the wallet's associated token account for
+    ``nested_mint`` (which must already exist) and closes the nested account, returning
+    its lamports to ``wallet``.
+
+    Args:
+        wallet (Pubkey): Wallet that owns the owner associated token account. It signs
+            unless ``signers`` is given, in which case it is a multisig account.
+        owner_mint (Pubkey): Mint of the associated token account that owns the nested account.
+        nested_mint (Pubkey): Mint of the nested associated token account.
+        token_program_id (Pubkey, optional): Token program of ``owner_mint``. Must be either
+            `spl.token.constants.TOKEN_PROGRAM_ID` or `spl.token.constants.TOKEN_2022_PROGRAM_ID`
+            (default is `TOKEN_PROGRAM_ID`).
+        nested_token_program_id (Pubkey, optional): Token program of ``nested_mint``, when it
+            differs from ``token_program_id``. Defaults to ``token_program_id``.
+        signers (Sequence[Pubkey], optional): Signing accounts if ``wallet`` is a multisig.
+
+    Returns:
+        The instruction to recover the nested associated token account.
+
+    Raises:
+        ValueError: If an invalid token program ID is provided.
+    """
+    if token_program_id not in [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]:
+        raise ValueError("token_program_id must be one of TOKEN_PROGRAM_ID or TOKEN_2022_PROGRAM_ID.")
+    nested_program_id = token_program_id if nested_token_program_id is None else nested_token_program_id
+    if nested_program_id not in [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]:
+        raise ValueError("nested_token_program_id must be one of TOKEN_PROGRAM_ID or TOKEN_2022_PROGRAM_ID.")
+    owner_associated_token_address = get_associated_token_address(wallet, owner_mint, token_program_id)
+    destination_associated_token_address = get_associated_token_address(wallet, nested_mint, nested_program_id)
+    nested_associated_token_address = get_associated_token_address(
+        owner_associated_token_address, nested_mint, nested_program_id
+    )
+    signers = list(signers) if signers is not None else []
+    accounts = [
+        AccountMeta(pubkey=nested_associated_token_address, is_signer=False, is_writable=True),
+        AccountMeta(pubkey=nested_mint, is_signer=False, is_writable=False),
+        AccountMeta(pubkey=destination_associated_token_address, is_signer=False, is_writable=True),
+        AccountMeta(pubkey=owner_associated_token_address, is_signer=False, is_writable=False),
+        AccountMeta(pubkey=owner_mint, is_signer=False, is_writable=False),
+        AccountMeta(pubkey=wallet, is_signer=not signers, is_writable=True),
+        AccountMeta(pubkey=token_program_id, is_signer=False, is_writable=False),
+    ]
+    # The nested token program is optional when it matches the owner's, but a
+    # multisig wallet needs it so the signers start at a fixed index.
+    if nested_program_id != token_program_id or signers:
+        accounts.append(AccountMeta(pubkey=nested_program_id, is_signer=False, is_writable=False))
+    accounts.extend(AccountMeta(pubkey=signer, is_signer=True, is_writable=False) for signer in signers)
+    return Instruction(
+        accounts=accounts,
+        program_id=ASSOCIATED_TOKEN_PROGRAM_ID,
+        data=bytes([2]),
+    )

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `recover_nested_associated_token_account()` builds the associated token account program's `RecoverNested` instruction, which moves tokens out of an associated token account that was mistakenly created with another associated token account as its owner and closes the nested account. The nested, destination and owner accounts are derived from the wallet and the two mints, as in the Rust `recover_nested` builder; mints under different token programs and multisig wallets are supported. Previously the instruction had to be assembled by hand.
+
 ### Changed
 
 - `construct-typing` is no longer a dependency. The SPL token layouts in `spl.token._layouts` are now serialized with the standard library `struct` module, keeping the same `parse`/`build` interface and wire format; invalid or truncated data now raises `ValueError`/`struct.error` instead of `construct` exceptions.
