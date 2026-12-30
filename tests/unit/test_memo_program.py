@@ -1,4 +1,5 @@
 from solders.hash import Hash
+from solders.instruction import Instruction
 from solders.keypair import Keypair
 from solders.message import MessageV0
 from solders.pubkey import Pubkey
@@ -27,3 +28,14 @@ def test_memo_signer_is_readonly():
         recent_blockhash=Hash.default(),
     )
     assert not msg.is_maybe_writable(msg.account_keys.index(signer))
+
+
+def test_memo_without_signer():
+    """The memo program does not require a signer, so a signerless memo round-trips."""
+    params = MemoParams(message=b"test", program_id=MEMO_PROGRAM_ID)
+    ix = create_memo(params)
+    assert ix.accounts == []
+    assert decode_create_memo(ix) == params
+
+    on_chain = Instruction(accounts=[], program_id=MEMO_PROGRAM_ID, data=b"hello")
+    assert decode_create_memo(on_chain).signer is None

@@ -16,8 +16,9 @@ def decode_create_memo(instruction: Instruction) -> models.MemoParams:
     Returns:
         The decoded instruction.
     """
+    signer = next((account.pubkey for account in instruction.accounts if account.is_signer), None)
     return models.MemoParams(
-        signer=instruction.accounts[0].pubkey,
+        signer=signer,
         message=instruction.data,
         program_id=instruction.program_id,
     )
@@ -45,9 +46,9 @@ def create_memo(params: models.MemoParams) -> Instruction:
     Returns:
         The instruction to create a memo.
     """
-    keys = [
-        AccountMeta(pubkey=params.signer, is_signer=True, is_writable=False),
-    ]
+    keys = []
+    if params.signer is not None:
+        keys.append(AccountMeta(pubkey=params.signer, is_signer=True, is_writable=False))
     return Instruction(
         accounts=keys,
         program_id=params.program_id,

@@ -12,7 +12,7 @@ class MemoParams(PydanticModel):
 
     program_id: Pubkey
     """Memo program account."""
-    signer: Pubkey
-    """Signing account."""
+    signer: Pubkey | None = None
+    """Signing account, if any. The memo program does not require a signer."""
     message: bytes
     """Memo message in bytes."""
