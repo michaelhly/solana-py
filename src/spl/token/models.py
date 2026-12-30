@@ -461,6 +461,46 @@ class InitializeTransferFeeConfigParams(PydanticModel):
     """Maximum fee assessed on transfers."""
 
 
+class TransferCheckedWithFeeParams(PydanticModel):
+    """TransferCheckedWithFee token transaction params."""
+
+    program_id: Pubkey
+    """SPL Token 2022 program account."""
+    source: Pubkey
+    """Source account."""
+    mint: Pubkey
+    """Public key of the minter account."""
+    dest: Pubkey
+    """Destination account."""
+    owner: Pubkey
+    """Owner of the source account."""
+    amount: int
+    """Number of tokens to transfer."""
+    decimals: int
+    """Amount decimals."""
+    fee: int
+    """Expected fee assessed on this transfer."""
+    signers: list[Pubkey] = []
+    """Signing accounts if `owner` is a multiSig."""
+
+
+class SetTransferFeeParams(PydanticModel):
+    """SetTransferFee token transaction params."""
+
+    program_id: Pubkey
+    """SPL Token 2022 program account."""
+    mint: Pubkey
+    """Mint that includes the TransferFeeConfig extension."""
+    authority: Pubkey
+    """Transfer fee config authority."""
+    transfer_fee_basis_points: int
+    """Amount of transfer collected as fees, expressed in basis points."""
+    maximum_fee: int
+    """Maximum fee assessed on transfers."""
+    signers: list[Pubkey] = []
+    """Signing accounts if `authority` is a multiSig."""
+
+
 class WithdrawWithheldTokensFromAccountsParams(PydanticModel):
     """WithdrawWithheldTokensFromAccounts token transaction params."""
 

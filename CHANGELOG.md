@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `transfer_checked_with_fee()`/`decode_transfer_checked_with_fee()` and `set_transfer_fee()`/`decode_set_transfer_fee()` for the Token-2022 transfer fee extension. The other transfer fee instructions were already supported, but there was no way to build or decode a transfer that asserts its expected fee, or to update a mint's transfer fee.
+
 ### Changed
 
 - `construct-typing` is no longer a dependency. The SPL token layouts in `spl.token._layouts` are now serialized with the standard library `struct` module, keeping the same `parse`/`build` interface and wire format; invalid or truncated data now raises `ValueError`/`struct.error` instead of `construct` exceptions.
