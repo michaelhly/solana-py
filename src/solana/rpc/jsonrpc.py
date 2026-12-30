@@ -7,7 +7,7 @@ from collections.abc import Callable
 from enum import IntEnum
 from typing import Any, Literal, Protocol, TypeVar
 
-from pydantic import model_validator
+from pydantic import SerializerFunctionWrapHandler, model_serializer, model_validator
 from pydantic.main import IncEx
 
 from solana._pydantic import PydanticModel
@@ -211,6 +211,13 @@ class JsonRpcResponseEnvelope(PydanticModel):
         if not has_result and not has_error:
             raise ValueError("JSON-RPC response must include either result or error")
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialize_response(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # A null result is valid, so dropping all None values would lose successful responses.
+        data: dict[str, Any] = handler(self)
+        data.pop("result" if self.error is not None else "error", None)
+        return data
 
     def unwrap_result(
         self,
