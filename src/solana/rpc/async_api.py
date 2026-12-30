@@ -1331,7 +1331,7 @@ class AsyncClient(_ClientCore):
             if status is not None and status.err is not None:
                 raise TransactionFailedError(tx_sig, status.err)
 
-        if last_valid_block_height:
+        if last_valid_block_height is not None:
             current_blockheight = (await self.get_block_height(commitment)).value
             while current_blockheight <= last_valid_block_height:
                 resp = await self.get_signature_statuses([tx_sig])

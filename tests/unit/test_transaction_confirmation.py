@@ -192,20 +192,21 @@ async def test_confirm_transaction_checks_status_after_expiry(monkeypatch, initi
 
 
 @pytest.mark.parametrize("last_status", [None, "processed"])
-async def test_confirm_transaction_raises_when_expired(monkeypatch, last_status):
+@pytest.mark.parametrize("last_valid_block_height", [0, 100])
+async def test_confirm_transaction_raises_when_expired(monkeypatch, last_status, last_valid_block_height):
     post = _mock_rpc(
         monkeypatch,
         [
-            ("getBlockHeight", 100),
+            ("getBlockHeight", last_valid_block_height),
             ("getSignatureStatuses", _status_result(None)),
-            ("getBlockHeight", 101),
+            ("getBlockHeight", last_valid_block_height + 1),
             ("getSignatureStatuses", _status_result(last_status)),
         ],
     )
 
     async with AsyncClient("http://rpc.invalid", commitment=Confirmed) as client:
         with pytest.raises(TransactionExpiredBlockheightExceededError):
-            await client.confirm_transaction(Signature.default(), last_valid_block_height=100)
+            await client.confirm_transaction(Signature.default(), last_valid_block_height=last_valid_block_height)
 
     assert post.await_count == 4
 
