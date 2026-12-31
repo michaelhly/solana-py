@@ -88,7 +88,7 @@ To run this example:
 
 1. Install required dependencies:
    ```bash
-   pip install solana-py solders
+   pip install solana solders
    ```
 
 2. Ensure the sender account has sufficient SOL balance on devnet
