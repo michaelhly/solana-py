@@ -5,6 +5,7 @@
 ### Added
 
 - Address lookup table program instructions in `solana.address_lookup_table_program`: `create_lookup_table()` (returning the derived table address), `extend_lookup_table()`, `freeze_lookup_table()`, `deactivate_lookup_table()` and `close_lookup_table()`, with `derive_lookup_table_address()` and parameter models in `solana.models`. Versioned transactions could already reference lookup tables, but there was no way to create or manage one without hand-assembling the instructions.
+- `transfer_checked_with_fee()`/`decode_transfer_checked_with_fee()` and `set_transfer_fee()`/`decode_set_transfer_fee()` for the Token-2022 transfer fee extension. The other transfer fee instructions were already supported, but there was no way to build or decode a transfer that asserts its expected fee, or to update a mint's transfer fee.
 
 ### Changed
 
@@ -12,6 +13,7 @@
 
 ### Fixed
 
+- `get_block()`, `get_transaction()` and `block_subscribe()` left `maxSupportedTransactionVersion` out by default, which the node reads as legacy-only, so a default `get_block()` on a recent slot failed with `UnsupportedTransactionVersion` whenever the block held a versioned transaction, and `get_transaction()` failed the same way for a v0 or v1 transaction, even though solders parses both. They now default to `1`, the highest version the client can parse; pass `max_supported_transaction_version=None` for the old legacy-only request.
 - `TokenAccountOpts` with both `mint` and `program_id` silently dropped `program_id` and queried by mint alone, returning accounts owned by any token program instead of the one asked for. It now raises `ValueError`, as providing neither already did. The `_json_parsed` token account methods also forwarded `data_slice`, which is only available for `"base58"` or `"base64"` encoding; that now raises `ValueError` instead of sending the unsupported combination to the node.
 - `AsyncHTTPProvider.make_request_unparsed(body=...)` raised `IndexError: tuple index out of range` instead of `SolanaRpcException` when the request failed at the transport level, because the exception builder assumed `body` was passed positionally. Passing `body` by keyword now reports the RPC method and chains the original transport error, as the positional call already did.
 - `parse_security_txt()` scanned every null-separated segment for a field name instead of walking the key-value pairs, so a value that equals a field name, such as `preferred_languages` set to `expiry`, was also read as that field, with the following field name (`source_code`) as its value. Values are no longer mistaken for field names.

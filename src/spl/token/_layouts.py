@@ -60,9 +60,11 @@ class TransferFeeInstructionType(IntEnum):
     """Transfer fee extension instruction types."""
 
     INITIALIZE_TRANSFER_FEE_CONFIG = 0
+    TRANSFER_CHECKED_WITH_FEE = 1
     WITHDRAW_WITHHELD_TOKENS_FROM_MINT = 2
     WITHDRAW_WITHHELD_TOKENS_FROM_ACCOUNTS = 3
     HARVEST_WITHHELD_TOKENS_TO_MINT = 4
+    SET_TRANSFER_FEE = 5
 
 
 def _get(values: Any, name: str) -> Any:
@@ -212,7 +214,9 @@ _INITIALIZE_TRANSFER_FEE_CONFIG_LAYOUT = _Layout(
     ("transfer_fee_basis_points", "H"),
     ("maximum_fee", "Q"),
 )
+_TRANSFER_CHECKED_WITH_FEE_LAYOUT = _Layout(("amount", "Q"), ("decimals", "B"), ("fee", "Q"))
 _WITHDRAW_WITHHELD_TOKENS_FROM_ACCOUNTS_LAYOUT = _Layout(("num_token_accounts", "B"))
+_SET_TRANSFER_FEE_LAYOUT = _Layout(("transfer_fee_basis_points", "H"), ("maximum_fee", "Q"))
 _TRANSFER_FEE_EXTENSION_LAYOUT = _Layout(
     ("transfer_fee_instruction_type", "B"),
     (
@@ -222,9 +226,11 @@ _TRANSFER_FEE_EXTENSION_LAYOUT = _Layout(
             "transfer_fee_instruction_type",
             {
                 TransferFeeInstructionType.INITIALIZE_TRANSFER_FEE_CONFIG: _INITIALIZE_TRANSFER_FEE_CONFIG_LAYOUT,
+                TransferFeeInstructionType.TRANSFER_CHECKED_WITH_FEE: _TRANSFER_CHECKED_WITH_FEE_LAYOUT,
                 TransferFeeInstructionType.WITHDRAW_WITHHELD_TOKENS_FROM_ACCOUNTS: (
                     _WITHDRAW_WITHHELD_TOKENS_FROM_ACCOUNTS_LAYOUT
                 ),
+                TransferFeeInstructionType.SET_TRANSFER_FEE: _SET_TRANSFER_FEE_LAYOUT,
             },
         ),
     ),
