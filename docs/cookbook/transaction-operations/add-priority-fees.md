@@ -135,7 +135,7 @@ To run this example:
 
 1. Install required dependencies:
    ```bash
-   pip install solana-py solders
+   pip install solana solders
    ```
 
 2. Run the script:
