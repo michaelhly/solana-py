@@ -4,6 +4,7 @@
 
 ### Added
 
+- `AsyncClient.is_blockhash_valid()`, `get_blocks_with_limit()`, `get_stake_minimum_delegation()` and `get_block_production()`. These standard RPC methods had no client wrapper, so callers had to hand-roll raw JSON-RPC requests and parse the responses themselves; each now follows the existing pattern of an optional commitment falling back to the client's.
 - `transfer_checked_with_fee()`/`decode_transfer_checked_with_fee()` and `set_transfer_fee()`/`decode_set_transfer_fee()` for the Token-2022 transfer fee extension. The other transfer fee instructions were already supported, but there was no way to build or decode a transfer that asserts its expected fee, or to update a mint's transfer fee.
 
 ### Changed
