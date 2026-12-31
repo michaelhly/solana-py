@@ -647,6 +647,39 @@ def test_get_block_body(unit_test_http_client_async):
     assert expected == actual
 
 
+async def test_get_block_and_transaction_default_to_supported_tx_version(unit_test_http_client_async):
+    """An omitted maxSupportedTransactionVersion is legacy-only to the node.
+
+    Recent blocks and versioned transactions then fail with
+    UnsupportedTransactionVersion even though solders parses v0 and v1, so the
+    defaults declare the highest version the client can parse. An explicit
+    value, including ``None`` for legacy-only, is still sent as given.
+    """
+    block = {
+        "blockhash": "11111111111111111111111111111111",
+        "previousBlockhash": "11111111111111111111111111111111",
+        "parentSlot": 0,
+        "transactions": [],
+    }
+    responses = [
+        _mock_response(json.dumps({"jsonrpc": "2.0", "id": 0, "result": block})),
+        _mock_response(json.dumps({"jsonrpc": "2.0", "id": 0, "result": None})),
+        _mock_response(json.dumps({"jsonrpc": "2.0", "id": 0, "result": block})),
+        _mock_response(json.dumps({"jsonrpc": "2.0", "id": 0, "result": block})),
+    ]
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.side_effect = responses
+        await unit_test_http_client_async.get_block(123)
+        await unit_test_http_client_async.get_transaction(Signature.default())
+        await unit_test_http_client_async.get_block(123, max_supported_transaction_version=0)
+        await unit_test_http_client_async.get_block(123, max_supported_transaction_version=None)
+    sent = [
+        json.loads(call.kwargs["content"])["params"][1]["maxSupportedTransactionVersion"]
+        for call in post_mock.call_args_list
+    ]
+    assert sent == [1, 1, 0, None]
+
+
 def test_get_multiple_accounts_body(unit_test_http_client_async):
     """Test generating getMultipleAccounts body with a data slice."""
     pubkeys = [Pubkey([0] * 31 + [0])]

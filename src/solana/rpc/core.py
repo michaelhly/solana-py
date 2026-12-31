@@ -123,6 +123,10 @@ _LARGEST_ACCOUNTS_FILTER_TO_SOLDERS = {
     "circulating": RpcLargestAccountsFilter.Circulating,
     "nonCirculating": RpcLargestAccountsFilter.NonCirculating,
 }
+# The highest transaction version solders can parse. The node reads an omitted
+# maxSupportedTransactionVersion as legacy-only, so the methods that take one
+# default to this instead of leaving it out and failing on versioned transactions.
+MAX_SUPPORTED_TRANSACTION_VERSION = 1
 
 
 class RPCException(Exception):

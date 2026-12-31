@@ -85,6 +85,7 @@ from solana.rpc.models import (
 from .commitment import Commitment
 from .core import (
     _COMMITMENT_TO_SOLDERS,
+    MAX_SUPPORTED_TRANSACTION_VERSION,
     RPCException,
     TransactionExpiredBlockheightExceededError,
     TransactionFailedError,
@@ -344,7 +345,7 @@ class AsyncClient(_ClientCore):
         self,
         slot: int,
         encoding: str = "json",
-        max_supported_transaction_version: int | None = None,
+        max_supported_transaction_version: int | None = MAX_SUPPORTED_TRANSACTION_VERSION,
         transaction_details: TransactionDetails | None = None,
         rewards: bool | None = None,
         commitment: Commitment | None = None,
@@ -356,7 +357,9 @@ class AsyncClient(_ClientCore):
             encoding: (optional) Encoding for the returned Transaction, either "json", "jsonParsed",
                     "base58" (slow), or "base64". If parameter not provided, the default encoding is JSON.
             max_supported_transaction_version: (optional) The max transaction version to return in
-                responses. If the requested transaction is a higher version, an error will be returned
+                responses. If the requested transaction is a higher version, an error will be returned.
+                Defaults to the highest version this client can parse; the node reads an omitted
+                value as legacy-only, so pass ``None`` only to ask for that.
             transaction_details: (optional) Level of transaction detail to return.
             rewards: (optional) Whether to populate the rewards array.
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
@@ -538,7 +541,7 @@ class AsyncClient(_ClientCore):
         tx_sig: Signature,
         encoding: str = "json",
         commitment: Commitment | None = None,
-        max_supported_transaction_version: int | None = None,
+        max_supported_transaction_version: int | None = MAX_SUPPORTED_TRANSACTION_VERSION,
     ) -> GetTransactionResp:
         """Returns transaction details for a confirmed transaction.
 
@@ -548,7 +551,9 @@ class AsyncClient(_ClientCore):
                 "base58" (slow), or "base64". If parameter not provided, the default encoding is JSON.
             commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
             max_supported_transaction_version: (optional) The max transaction version to return in responses.
-                If the requested transaction is a higher version, an error will be returned
+                If the requested transaction is a higher version, an error will be returned. Defaults to
+                the highest version this client can parse; the node reads an omitted value as
+                legacy-only, so pass ``None`` only to ask for that.
 
         Example:
             >>> solana_client = AsyncClient("http://localhost:8899")
