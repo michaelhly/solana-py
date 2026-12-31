@@ -82,6 +82,7 @@ from solana.rpc.core import (
     _ACCOUNT_ENCODING_TO_SOLDERS,
     _COMMITMENT_TO_SOLDERS,
     _TX_ENCODING_TO_SOLDERS,
+    MAX_SUPPORTED_TRANSACTION_VERSION,
 )
 from solana.rpc.models import DataSliceOpts, MemcmpOpts
 from solana.rpc.commitment import Commitment
@@ -730,9 +731,15 @@ class SolanaWsClient:
         encoding: str | None = None,
         transaction_details: TransactionDetails | None = None,
         show_rewards: bool | None = None,
-        max_supported_transaction_version: int | None = None,
+        max_supported_transaction_version: int | None = MAX_SUPPORTED_TRANSACTION_VERSION,
     ) -> Subscription:
-        """Subscribe to block notifications."""
+        """Subscribe to block notifications.
+
+        ``max_supported_transaction_version`` defaults to the highest version
+        this client can parse; the node reads an omitted value as legacy-only
+        and answers blocks carrying a versioned transaction with an ``err``
+        notification instead of the block.
+        """
         block_commitment = _COMMITMENT_TO_SOLDERS[commitment] if commitment is not None else None
         block_encoding = _TX_ENCODING_TO_SOLDERS[encoding] if encoding is not None else None
         config = RpcBlockSubscribeConfig(

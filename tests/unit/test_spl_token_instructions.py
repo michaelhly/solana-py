@@ -645,6 +645,118 @@ def test_initialize_transfer_fee_config():
     assert spl_token.decode_initialize_transfer_fee_config(instruction) == params_no_authorities
 
 
+def test_transfer_checked_with_fee():
+    """Test transfer_checked_with_fee."""
+    source, mint, dest, owner = (Pubkey([0] * 31 + [i]) for i in range(4))
+    params = token_models.TransferCheckedWithFeeParams(
+        program_id=TOKEN_2022_PROGRAM_ID,
+        source=source,
+        mint=mint,
+        dest=dest,
+        owner=owner,
+        amount=200,
+        decimals=2,
+        fee=3,
+    )
+    instruction = spl_token.transfer_checked_with_fee(params)
+
+    assert instruction.program_id == TOKEN_2022_PROGRAM_ID
+    assert instruction.data == bytes([26, 1]) + (200).to_bytes(8, "little") + bytes([2]) + (3).to_bytes(8, "little")
+    assert spl_token.decode_transfer_checked_with_fee(instruction) == params
+    assert instruction.accounts == [
+        AccountMeta(pubkey=source, is_signer=False, is_writable=True),
+        AccountMeta(pubkey=mint, is_signer=False, is_writable=False),
+        AccountMeta(pubkey=dest, is_signer=False, is_writable=True),
+        AccountMeta(pubkey=owner, is_signer=True, is_writable=False),
+    ]
+
+    signers = [Pubkey([0] * 31 + [i]) for i in range(4, 6)]
+    multisig_params = token_models.TransferCheckedWithFeeParams(
+        program_id=TOKEN_2022_PROGRAM_ID,
+        source=source,
+        mint=mint,
+        dest=dest,
+        owner=owner,
+        amount=200,
+        decimals=2,
+        fee=3,
+        signers=signers,
+    )
+    instruction = spl_token.transfer_checked_with_fee(multisig_params)
+
+    assert spl_token.decode_transfer_checked_with_fee(instruction) == multisig_params
+    assert instruction.accounts[3:] == [AccountMeta(pubkey=owner, is_signer=False, is_writable=False)] + [
+        AccountMeta(pubkey=signer, is_signer=True, is_writable=False) for signer in signers
+    ]
+
+    # A transfer hook account after the owner does not sign, so it is not a multisig signer.
+    hook_account = Pubkey([0] * 31 + [9])
+    with_hook = Instruction(
+        accounts=[*instruction.accounts, AccountMeta(pubkey=hook_account, is_signer=False, is_writable=False)],
+        program_id=instruction.program_id,
+        data=instruction.data,
+    )
+    assert spl_token.decode_transfer_checked_with_fee(with_hook) == multisig_params
+
+
+def test_set_transfer_fee():
+    """Test set_transfer_fee."""
+    mint, authority = Pubkey([0] * 31 + [0]), Pubkey([0] * 31 + [1])
+    params = token_models.SetTransferFeeParams(
+        program_id=TOKEN_2022_PROGRAM_ID,
+        mint=mint,
+        authority=authority,
+        transfer_fee_basis_points=150,
+        maximum_fee=10,
+    )
+    instruction = spl_token.set_transfer_fee(params)
+
+    assert instruction.program_id == TOKEN_2022_PROGRAM_ID
+    assert instruction.data == bytes([26, 5]) + (150).to_bytes(2, "little") + (10).to_bytes(8, "little")
+    assert spl_token.decode_set_transfer_fee(instruction) == params
+    assert instruction.accounts == [
+        AccountMeta(pubkey=mint, is_signer=False, is_writable=True),
+        AccountMeta(pubkey=authority, is_signer=True, is_writable=False),
+    ]
+
+    signers = [Pubkey([0] * 31 + [i]) for i in range(2, 4)]
+    multisig_params = token_models.SetTransferFeeParams(
+        program_id=TOKEN_2022_PROGRAM_ID,
+        mint=mint,
+        authority=authority,
+        transfer_fee_basis_points=150,
+        maximum_fee=10,
+        signers=signers,
+    )
+    instruction = spl_token.set_transfer_fee(multisig_params)
+
+    assert spl_token.decode_set_transfer_fee(instruction) == multisig_params
+    assert instruction.accounts[1:] == [AccountMeta(pubkey=authority, is_signer=False, is_writable=False)] + [
+        AccountMeta(pubkey=signer, is_signer=True, is_writable=False) for signer in signers
+    ]
+
+
+def test_transfer_fee_decoders_reject_other_subtypes():
+    """Each transfer fee decoder rejects the other sub-types instead of misreading them."""
+    mint, authority = Pubkey([0] * 31 + [0]), Pubkey([0] * 31 + [1])
+    set_fee = spl_token.set_transfer_fee(
+        token_models.SetTransferFeeParams(
+            program_id=TOKEN_2022_PROGRAM_ID,
+            mint=mint,
+            authority=authority,
+            transfer_fee_basis_points=150,
+            maximum_fee=10,
+        )
+    )
+    padded = Instruction(
+        accounts=[*set_fee.accounts] * 2,
+        program_id=set_fee.program_id,
+        data=set_fee.data,
+    )
+    with pytest.raises(ValueError, match="invalid transfer fee instruction type"):
+        spl_token.decode_transfer_checked_with_fee(padded)
+
+
 def test_withdraw_withheld_tokens_from_accounts():
     """Test withdraw_withheld_tokens_from_accounts."""
     mint = Pubkey([0] * 31 + [0])

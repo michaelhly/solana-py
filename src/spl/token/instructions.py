@@ -485,6 +485,45 @@ def decode_initialize_transfer_fee_config(
     )
 
 
+def decode_transfer_checked_with_fee(
+    instruction: Instruction,
+) -> models.TransferCheckedWithFeeParams:
+    """Decode a transfer_checked_with_fee token transaction and retrieve the instruction params."""
+    parsed_data = __parse_and_validate_instruction(instruction, 4, InstructionType.TRANSFER_FEE_EXTENSION)
+    if parsed_data.args.transfer_fee_instruction_type != TransferFeeInstructionType.TRANSFER_CHECKED_WITH_FEE:
+        raise ValueError("invalid transfer fee instruction type")
+    args = parsed_data.args.args
+    return models.TransferCheckedWithFeeParams(
+        program_id=instruction.program_id,
+        source=instruction.accounts[0].pubkey,
+        mint=instruction.accounts[1].pubkey,
+        dest=instruction.accounts[2].pubkey,
+        owner=instruction.accounts[3].pubkey,
+        amount=args.amount,
+        decimals=args.decimals,
+        fee=args.fee,
+        signers=__signer_pubkeys(instruction.accounts[4:]),
+    )
+
+
+def decode_set_transfer_fee(
+    instruction: Instruction,
+) -> models.SetTransferFeeParams:
+    """Decode a set_transfer_fee token transaction and retrieve the instruction params."""
+    parsed_data = __parse_and_validate_instruction(instruction, 2, InstructionType.TRANSFER_FEE_EXTENSION)
+    if parsed_data.args.transfer_fee_instruction_type != TransferFeeInstructionType.SET_TRANSFER_FEE:
+        raise ValueError("invalid transfer fee instruction type")
+    args = parsed_data.args.args
+    return models.SetTransferFeeParams(
+        program_id=instruction.program_id,
+        mint=instruction.accounts[0].pubkey,
+        authority=instruction.accounts[1].pubkey,
+        transfer_fee_basis_points=args.transfer_fee_basis_points,
+        maximum_fee=args.maximum_fee,
+        signers=__signer_pubkeys(instruction.accounts[2:]),
+    )
+
+
 def decode_withdraw_withheld_tokens_from_accounts(
     instruction: Instruction,
 ) -> models.WithdrawWithheldTokensFromAccountsParams:
@@ -1278,6 +1317,57 @@ def initialize_transfer_fee_config(
     )
     return Instruction(
         accounts=[AccountMeta(pubkey=params.mint, is_signer=False, is_writable=True)],
+        program_id=params.program_id,
+        data=data,
+    )
+
+
+def transfer_checked_with_fee(params: models.TransferCheckedWithFeeParams) -> Instruction:
+    """Transfers tokens, asserting the expected transfer fee.
+
+    The fee is calculated off-chain from the mint's transfer fee config; it
+    may be 0 for a mint without a configured transfer fee.
+    """
+    data = INSTRUCTIONS_LAYOUT.build(
+        {
+            "instruction_type": InstructionType.TRANSFER_FEE_EXTENSION,
+            "args": {
+                "transfer_fee_instruction_type": TransferFeeInstructionType.TRANSFER_CHECKED_WITH_FEE,
+                "args": {"amount": params.amount, "decimals": params.decimals, "fee": params.fee},
+            },
+        }
+    )
+    keys = [
+        AccountMeta(pubkey=params.source, is_signer=False, is_writable=True),
+        AccountMeta(pubkey=params.mint, is_signer=False, is_writable=False),
+        AccountMeta(pubkey=params.dest, is_signer=False, is_writable=True),
+    ]
+    __add_signers(keys, params.owner, params.signers)
+    return Instruction(
+        accounts=keys,
+        program_id=params.program_id,
+        data=data,
+    )
+
+
+def set_transfer_fee(params: models.SetTransferFeeParams) -> Instruction:
+    """Sets the transfer fee for a mint with the TransferFeeConfig extension."""
+    data = INSTRUCTIONS_LAYOUT.build(
+        {
+            "instruction_type": InstructionType.TRANSFER_FEE_EXTENSION,
+            "args": {
+                "transfer_fee_instruction_type": TransferFeeInstructionType.SET_TRANSFER_FEE,
+                "args": {
+                    "transfer_fee_basis_points": params.transfer_fee_basis_points,
+                    "maximum_fee": params.maximum_fee,
+                },
+            },
+        }
+    )
+    keys = [AccountMeta(pubkey=params.mint, is_signer=False, is_writable=True)]
+    __add_signers(keys, params.authority, params.signers)
+    return Instruction(
+        accounts=keys,
         program_id=params.program_id,
         data=data,
     )
