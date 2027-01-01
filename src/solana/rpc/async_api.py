@@ -9,6 +9,7 @@ from typing import Any, overload
 
 from pydantic import TypeAdapter
 from solders.errors import SerdeJSONError
+from solders.hash import Hash
 from solders.message import MessageV0
 from solders.pubkey import Pubkey
 from solders.rpc.requests import GetRecentPrioritizationFees
@@ -18,8 +19,10 @@ from solders.rpc.responses import (
     GetBalanceResp,
     GetBlockCommitmentResp,
     GetBlockHeightResp,
+    GetBlockProductionResp,
     GetBlockResp,
     GetBlocksResp,
+    GetBlocksWithLimitResp,
     GetBlockTimeResp,
     GetClusterNodesResp,
     GetEpochInfoResp,
@@ -47,6 +50,7 @@ from solders.rpc.responses import (
     GetSlotLeaderResp,
     GetSlotLeadersResp,
     GetSlotResp,
+    GetStakeMinimumDelegationResp,
     GetSupplyResp,
     GetTokenAccountBalanceResp,
     GetTokenAccountsByDelegateJsonParsedResp,
@@ -59,6 +63,7 @@ from solders.rpc.responses import (
     GetTransactionResp,
     GetVersionResp,
     GetVoteAccountsResp,
+    IsBlockhashValidResp,
     MinimumLedgerSlotResp,
     RequestAirdropResp,
     SendTransactionResp,
@@ -449,6 +454,52 @@ class AsyncClient(_ClientCore):
         """
         body = self._get_blocks_body(start_slot, end_slot)
         return await self._provider.make_request(body, GetBlocksResp)
+
+    async def get_blocks_with_limit(
+        self, start_slot: int, limit: int, commitment: Commitment | None = None
+    ) -> GetBlocksWithLimitResp:
+        """Returns a list of confirmed blocks starting at the given slot.
+
+        Args:
+            start_slot: Start slot, as u64 integer.
+            limit: Maximum number of blocks to return.
+            commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
+
+        Example:
+            >>> solana_client = AsyncClient("http://localhost:8899")
+            >>> (await solana_client.get_blocks_with_limit(5, 3)).value # doctest: +SKIP
+            [5, 6, 7]
+        """
+        body = self._get_blocks_with_limit_body(start_slot, limit, commitment)
+        return await self._provider.make_request(body, GetBlocksWithLimitResp)
+
+    async def get_block_production(
+        self,
+        identity: Pubkey | None = None,
+        first_slot: int | None = None,
+        last_slot: int | None = None,
+        commitment: Commitment | None = None,
+    ) -> GetBlockProductionResp:
+        """Returns recent block production information from the current or previous epoch.
+
+        Args:
+            identity: (optional) Only return results for this validator identity.
+            first_slot: (optional) Start slot of the range to query, as u64 integer.
+                Defaults to the first slot of the current epoch.
+            last_slot: (optional) End slot of the range to query, as u64 integer.
+                Requires `first_slot`. Defaults to the current slot.
+            commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
+
+        Example:
+            >>> solana_client = AsyncClient("http://localhost:8899")
+            >>> (await solana_client.get_block_production()).value.range # doctest: +SKIP
+            RpcBlockProductionRange {
+                first_slot: 123,
+                last_slot: 456,
+            }
+        """
+        body = self._get_block_production_body(identity, first_slot, last_slot, commitment)
+        return await self._provider.make_request(body, GetBlockProductionResp)
 
     async def get_signatures_for_address(
         self,
@@ -871,6 +922,22 @@ class AsyncClient(_ClientCore):
         body = self._get_latest_blockhash_body(commitment)
         return await self._provider.make_request(body, GetLatestBlockhashResp)
 
+    async def is_blockhash_valid(self, blockhash: Hash, commitment: Commitment | None = None) -> IsBlockhashValidResp:
+        """Returns whether a blockhash is still valid or not.
+
+        Args:
+            blockhash: The blockhash of the transaction to evaluate.
+            commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
+
+        Example:
+            >>> from solders.hash import Hash
+            >>> solana_client = AsyncClient("http://localhost:8899")
+            >>> (await solana_client.is_blockhash_valid(Hash.default())).value # doctest: +SKIP
+            False
+        """
+        body = self._is_blockhash_valid_body(blockhash, commitment)
+        return await self._provider.make_request(body, IsBlockhashValidResp)
+
     async def get_signature_statuses(
         self, signatures: list[Signature], search_transaction_history: bool = False
     ) -> GetSignatureStatusesResp:
@@ -939,6 +1006,20 @@ class AsyncClient(_ClientCore):
         """
         body = self._get_slot_leaders_body(start, limit)
         return await self._provider.make_request(body, GetSlotLeadersResp)
+
+    async def get_stake_minimum_delegation(self, commitment: Commitment | None = None) -> GetStakeMinimumDelegationResp:
+        """Returns the stake minimum delegation, in lamports.
+
+        Args:
+            commitment: Bank state to query. It can be either "finalized", "confirmed" or "processed".
+
+        Example:
+            >>> solana_client = AsyncClient("http://localhost:8899")
+            >>> (await solana_client.get_stake_minimum_delegation()).value # doctest: +SKIP
+            1000000000
+        """
+        body = self._get_stake_minimum_delegation_body(commitment)
+        return await self._provider.make_request(body, GetStakeMinimumDelegationResp)
 
     async def get_supply(
         self,
