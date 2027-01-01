@@ -733,6 +733,68 @@ async def test_get_program_accounts_defaults_to_base64(unit_test_http_client_asy
     assert json.loads(post_mock.call_args.kwargs["content"])["params"][1]["encoding"] == "base64"
 
 
+async def test_is_blockhash_valid(unit_test_http_client_async):
+    """The isBlockhashValid request sends the blockhash with the client commitment and parses the answer."""
+    raw = '{"jsonrpc":"2.0","result":{"context":{"slot":123},"value":true},"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        resp = await unit_test_http_client_async.is_blockhash_valid(Hash.default())
+    request = json.loads(post_mock.call_args.kwargs["content"])
+    assert request["method"] == "isBlockhashValid"
+    assert request["params"] == [str(Hash.default()), {"commitment": "processed", "minContextSlot": None}]
+    assert resp.value is True
+
+
+async def test_get_blocks_with_limit(unit_test_http_client_async):
+    """The getBlocksWithLimit request sends start slot, limit and an explicit commitment."""
+    raw = '{"jsonrpc":"2.0","result":[5,6,7],"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        resp = await unit_test_http_client_async.get_blocks_with_limit(5, 3, commitment=Finalized)
+    request = json.loads(post_mock.call_args.kwargs["content"])
+    assert request["method"] == "getBlocksWithLimit"
+    assert request["params"] == [5, 3, {"commitment": "finalized"}]
+    assert resp.value == [5, 6, 7]
+
+
+async def test_get_stake_minimum_delegation(unit_test_http_client_async):
+    """The getStakeMinimumDelegation request sends the client commitment and parses the lamports."""
+    raw = '{"jsonrpc":"2.0","result":{"context":{"slot":123},"value":1000000000},"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        resp = await unit_test_http_client_async.get_stake_minimum_delegation()
+    request = json.loads(post_mock.call_args.kwargs["content"])
+    assert request["method"] == "getStakeMinimumDelegation"
+    assert request["params"] == [{"commitment": "processed", "minContextSlot": None}]
+    assert resp.value == 1000000000
+
+
+async def test_get_block_production(unit_test_http_client_async):
+    """The getBlockProduction request sends identity, slot range and commitment, and parses byIdentity."""
+    identity = Pubkey([0] * 31 + [1])
+    raw = (
+        '{"jsonrpc":"2.0","result":{"context":{"slot":123},"value":'
+        f'{{"byIdentity":{{"{identity}":[7,7]}},"range":{{"firstSlot":10,"lastSlot":15}}}}}}'
+        ',"id":0}'
+    )
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        resp = await unit_test_http_client_async.get_block_production(identity=identity, first_slot=10, last_slot=15)
+    request = json.loads(post_mock.call_args.kwargs["content"])
+    assert request["method"] == "getBlockProduction"
+    assert request["params"] == [
+        {"identity": str(identity), "range": {"firstSlot": 10, "lastSlot": 15}, "commitment": "processed"}
+    ]
+    assert resp.value.by_identity[identity] == (7, 7)
+    assert (resp.value.range.first_slot, resp.value.range.last_slot) == (10, 15)
+
+
+async def test_get_block_production_rejects_last_slot_without_first_slot(unit_test_http_client_async):
+    """A range end without a start has no wire form, so it is rejected before sending."""
+    with pytest.raises(ValueError, match="last_slot requires first_slot"):
+        await unit_test_http_client_async.get_block_production(last_slot=15)
+
+
 async def test_get_leader_schedule_takes_a_slot(unit_test_http_client_async):
     """The RPC takes a slot, so an epoch number passed as `epoch` asked for epoch 0 and got null."""
     raw = '{"jsonrpc":"2.0","result":null,"id":0}'

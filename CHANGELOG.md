@@ -5,6 +5,7 @@
 ### Added
 
 - Address lookup table program instructions in `solana.address_lookup_table_program`: `create_lookup_table()` (returning the derived table address), `extend_lookup_table()`, `freeze_lookup_table()`, `deactivate_lookup_table()` and `close_lookup_table()`, with `derive_lookup_table_address()` and parameter models in `solana.models`. Versioned transactions could already reference lookup tables, but there was no way to create or manage one without hand-assembling the instructions.
+- `AsyncClient.is_blockhash_valid()`, `get_blocks_with_limit()`, `get_stake_minimum_delegation()` and `get_block_production()`. These standard RPC methods had no client wrapper, so callers had to hand-roll raw JSON-RPC requests and parse the responses themselves; each now follows the existing pattern of an optional commitment falling back to the client's.
 - `transfer_checked_with_fee()`/`decode_transfer_checked_with_fee()` and `set_transfer_fee()`/`decode_set_transfer_fee()` for the Token-2022 transfer fee extension. The other transfer fee instructions were already supported, but there was no way to build or decode a transfer that asserts its expected fee, or to update a mint's transfer fee.
 
 ### Changed
