@@ -43,7 +43,7 @@ from solana.constants import SYSTEM_PROGRAM_ID
 from solana._pydantic import PydanticModel
 from solana.exceptions import SolanaRpcException
 from solana.rpc.async_api import AsyncClient
-from solana.rpc.commitment import Finalized
+from solana.rpc.commitment import Confirmed, Finalized, Processed
 from solana.rpc.core import RPCException
 from solana.rpc.async_http_provider import AsyncHTTPProvider
 from solana.rpc.jsonrpc import JsonRpcErrorObject, JsonRpcRequest, SolanaJsonRpcError
@@ -743,6 +743,28 @@ async def test_is_blockhash_valid(unit_test_http_client_async):
     assert request["method"] == "isBlockhashValid"
     assert request["params"] == [str(Hash.default()), {"commitment": "processed", "minContextSlot": None}]
     assert resp.value is True
+
+
+@pytest.mark.parametrize(
+    ("client_commitment", "commitment", "config"),
+    [
+        (Confirmed, None, [{"commitment": "confirmed"}]),
+        (Finalized, Confirmed, [{"commitment": "confirmed"}]),
+        (Confirmed, Finalized, [{"commitment": "finalized"}]),
+        (Processed, None, []),
+    ],
+)
+async def test_get_blocks_commitment(client_commitment, commitment, config):
+    """The getBlocks request follows the client commitment, except "processed", which the node rejects."""
+    client = AsyncClient(commitment=client_commitment)
+    raw = '{"jsonrpc":"2.0","result":[5,6,7],"id":0}'
+    with patch("httpx2.AsyncClient.post") as post_mock:
+        post_mock.return_value = _mock_response(raw)
+        resp = await client.get_blocks(5, commitment=commitment)
+    request = json.loads(post_mock.call_args.kwargs["content"])
+    assert request["method"] == "getBlocks"
+    assert request["params"] == [5, None, *config]
+    assert resp.value == [5, 6, 7]
 
 
 async def test_get_blocks_with_limit(unit_test_http_client_async):
