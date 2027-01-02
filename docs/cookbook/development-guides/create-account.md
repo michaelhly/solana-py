@@ -11,6 +11,7 @@ Solana Cookbook - How to Create an Account
 """
 
 import asyncio
+from solana.constants import SYSTEM_PROGRAM_ID
 from solana.rpc.async_api import AsyncClient
 from solders.keypair import Keypair
 from solders.system_program import create_account, CreateAccountParams
@@ -39,7 +40,7 @@ async def main():
                 to_pubkey=new_account.pubkey(),
                 lamports=rent_lamports.value,
                 space=space,
-                owner=sender.pubkey(),  # System program owns the account
+                owner=SYSTEM_PROGRAM_ID,  # System program owns the account
             )
         )
 
