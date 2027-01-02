@@ -253,9 +253,12 @@ class _ClientCore:
     ) -> GetRecentPerformanceSamples:
         return GetRecentPerformanceSamples(limit)
 
-    @staticmethod
-    def _get_blocks_body(start_slot: int, end_slot: int | None) -> GetBlocks:
-        return GetBlocks(start_slot, end_slot)
+    def _get_blocks_body(self, start_slot: int, end_slot: int | None, commitment: Commitment | None) -> GetBlocks:
+        if commitment is None and self._commitment == Processed:
+            # getBlocks rejects "processed", so such a client keeps the node's default.
+            return GetBlocks(start_slot, end_slot)
+        commitment_to_use = _COMMITMENT_TO_SOLDERS[commitment or self._commitment]
+        return GetBlocks(start_slot, end_slot, commitment=commitment_to_use)
 
     def _get_blocks_with_limit_body(
         self, start_slot: int, limit: int, commitment: Commitment | None

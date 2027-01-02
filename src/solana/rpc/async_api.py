@@ -440,19 +440,23 @@ class AsyncClient(_ClientCore):
         body = self._get_block_height_body(commitment)
         return await self._provider.make_request(body, GetBlockHeightResp)
 
-    async def get_blocks(self, start_slot: int, end_slot: int | None = None) -> GetBlocksResp:
+    async def get_blocks(
+        self, start_slot: int, end_slot: int | None = None, commitment: Commitment | None = None
+    ) -> GetBlocksResp:
         """Returns a list of confirmed blocks.
 
         Args:
             start_slot: Start slot, as u64 integer.
             end_slot: (optional) End slot, as u64 integer.
+            commitment: Bank state to query. It can be either "finalized" or "confirmed". Defaults to the
+                client's commitment, or to "finalized" if that is "processed", which the node rejects here.
 
         Example:
             >>> solana_client = AsyncClient("http://localhost:8899")
             >>> (await solana_client.get_blocks(5, 10)).value # doctest: +SKIP
             [5, 6, 7, 8, 9, 10]
         """
-        body = self._get_blocks_body(start_slot, end_slot)
+        body = self._get_blocks_body(start_slot, end_slot, commitment)
         return await self._provider.make_request(body, GetBlocksResp)
 
     async def get_blocks_with_limit(
